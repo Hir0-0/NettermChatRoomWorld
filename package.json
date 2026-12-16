@@ -1,0 +1,35 @@
+{
+  "name": "netterm-cifrachain-chat",
+  "version": "1.0.0",
+  "description": "Aplicacao de sala de chat TCP estilo BBS / NetTerm com criptografia P2P pos-quantica hibrida (CifraChain) e arquitetura modular REA",
+  "type": "module",
+  "bin": {
+    "netterm-chat": "./dist/main.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "server": "tsx src/main.ts server",
+    "client": "tsx src/main.ts client",
+    "p2p": "tsx src/main.ts p2p",
+    "ascii": "tsx src/main.ts ascii",
+    "keygen": "tsx src/main.ts keygen",
+    "demo:sample-image": "tsx scripts/generate-sample-image.ts"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@noble/post-quantum": "^0.4.1",
+    "jimp": "^1.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.5"
+  }
+}
