@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" fill="#0a0d0a"/>
+  <rect x="4" y="4" width="56" height="56" fill="none" stroke="#54D930" stroke-width="4"/>
+  <rect x="10" y="10" width="44" height="44" fill="none" stroke="#05AFF2" stroke-width="2"/>
+  <text x="32" y="40" text-anchor="middle" fill="#54D930" font-family="monospace" font-weight="700" font-size="22">ヒロ</text>
+</svg>

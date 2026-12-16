@@ -50,6 +50,15 @@ export type CliCommand =
       readonly color: boolean;
     }
   | {
+      readonly command: 'ui';
+      readonly uiHost: string;
+      readonly uiPort: number;
+      readonly nick?: string;
+      readonly downloadsDir?: string;
+      readonly identityPath?: string;
+      readonly historyPath?: string;
+    }
+  | {
       readonly command: 'keygen';
       readonly outPath: string;
     }
@@ -108,14 +117,25 @@ export function parseCliArgs(argv: readonly string[]): CliCommand {
 
   const getOne = (key: string): string | undefined => flags.get(key)?.[0];
   const hasFlag = (key: string): boolean => flags.has(key);
-  const parsePort = (fallback: number): number => {
-    const raw = getOne('port');
+  const parsePort = (fallback: number, flagName = 'port'): number => {
+    const raw = getOne(flagName);
     if (!raw) return fallback;
     const parsed = Number.parseInt(raw, 10);
     return Number.isFinite(parsed) && parsed >= 0 && parsed <= 65535 ? parsed : fallback;
   };
 
   switch (sub.toLowerCase()) {
+    case 'ui':
+      return {
+        command: 'ui',
+        uiHost: getOne('ui-host') ?? getOne('host') ?? '127.0.0.1',
+        uiPort: parsePort(3000, flags.has('ui-port') ? 'ui-port' : 'port'),
+        nick: getOne('nick'),
+        downloadsDir: getOne('downloads'),
+        identityPath: getOne('identity'),
+        historyPath: getOne('history-file'),
+      };
+
     case 'server':
       return {
         command: 'server',
@@ -193,6 +213,7 @@ export function renderCliUsage(): string {
     '  NETTERM CIFRACHAIN CHAT :: BBS TCP + P2P HIBRIDO POS-QUANTICO (REA)',
     '==============================================================================',
     'Uso:',
+    '  npm run ui     -- [--ui-port 3000] [--nick <apelido>]',
     '  npm run server -- [--host 0.0.0.0] [--port 4040] [--room "Nome"] [--strict-e2ee]',
     '  npm run client -- --host <IP> [--port 4040] [--nick <apelido>]',
     '  npm run p2p    -- [--host 0.0.0.0] [--port 4040] [--nick <apelido>] [--peer <IP:PORTA>]',
@@ -200,10 +221,10 @@ export function renderCliUsage(): string {
     '  npm run keygen -- [--out .netterm-chat/identity.json]',
     '',
     'Exemplos:',
-    '  1) Servidor BBS TCP (aceita NetTerm legado + clientes E2EE CifraChain):',
+    '  1) Interface Grafica Web (Portfolio Hiro + Modais + Barra Lateral + Figurinhas ASCII):',
+    '     npm run ui -- --ui-port 3000',
+    '  2) Servidor BBS TCP (aceita NetTerm legado + clientes E2EE CifraChain):',
     '     npm run server -- --port 4040',
-    '  2) Cliente E2EE conectado ao servidor:',
-    '     npm run client -- --host 127.0.0.1 --port 4040 --nick alice',
     '  3) Modo Hamachi / P2P Direto (sem servidor central):',
     '     Peer A: npm run p2p -- --port 4040 --nick alice',
     '     Peer B: npm run p2p -- --port 4041 --nick bob --peer 25.10.20.30:4040',

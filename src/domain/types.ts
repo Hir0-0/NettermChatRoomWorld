@@ -70,12 +70,23 @@ export interface CryptoSessionSnapshot {
   readonly e2eeActive: boolean;
 }
 
+export interface UserProfile {
+  readonly nick: string;
+  readonly status: string;
+  readonly color: AnsiColorName;
+  readonly badge: string;
+  readonly avatar: string;
+}
+
 export interface RoomUserSummary {
   readonly peerId: string;
   readonly nick: string;
   readonly transportMode: TransportMode;
   readonly fingerprint: string | null;
   readonly color: AnsiColorName;
+  readonly status?: string;
+  readonly badge?: string;
+  readonly avatar?: string;
   readonly remoteAddress: string;
   readonly verified: boolean;
   readonly publicBundle?: PeerPublicBundle;
@@ -127,6 +138,25 @@ export interface AsciiRenderOptions {
   readonly maxHeight?: number;
 }
 
+export interface ColoredAsciiSpan {
+  /** Quantized RGB hex color, e.g. "#54d930" */
+  readonly fg: string;
+  /** Run of ASCII characters sharing this color */
+  readonly text: string;
+}
+
+export interface ColoredAsciiStickerData {
+  readonly width: number;
+  readonly height: number;
+  readonly mode: AsciiCharsetMode;
+  /** Run-length-encoded colored spans per row for rich UI / truecolor ANSI rendering */
+  readonly rows: readonly (readonly ColoredAsciiSpan[])[];
+  /** Monochrome ASCII fallback for legacy NetTerm / Telnet clients */
+  readonly plainText: string;
+  /** ANSI 24-bit colored text for modern terminal CLI */
+  readonly ansiText: string;
+}
+
 export interface AsciiRenderResult {
   readonly lines: readonly string[];
   readonly text: string;
@@ -135,6 +165,8 @@ export interface AsciiRenderResult {
   readonly sourceWidth: number;
   readonly sourceHeight: number;
   readonly mode: AsciiCharsetMode;
+  readonly coloredRows?: readonly (readonly ColoredAsciiSpan[])[];
+  readonly ansiText?: string;
 }
 
 export interface HistoryEntry {
@@ -154,12 +186,27 @@ export function sanitizeNickname(raw: string): string {
   return cleaned.length > 0 ? cleaned : 'anon';
 }
 
+export function sanitizeBadge(raw: string): string {
+  return raw.trim().replace(/[^a-zA-Z0-9_+\-.]/g, '').slice(0, 10).toUpperCase();
+}
+
+export function sanitizeStatus(raw: string): string {
+  return raw.trim().replace(/[\r\n\t]+/g, ' ').slice(0, 80);
+}
+
+export function sanitizeAvatar(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '◈';
+  return Array.from(trimmed).slice(0, 2).join('');
+}
+
 export function isImageFileName(fileName: string): boolean {
   const lower = fileName.toLowerCase();
   return (
     lower.endsWith('.png') ||
     lower.endsWith('.jpg') ||
     lower.endsWith('.jpeg') ||
+    lower.endsWith('.webp') ||
     lower.endsWith('.bmp') ||
     lower.endsWith('.gif') ||
     lower.endsWith('.tiff') ||
@@ -171,6 +218,7 @@ export function detectMimeHint(fileName: string): string {
   const lower = fileName.toLowerCase();
   if (lower.endsWith('.png')) return 'image/png';
   if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.webp')) return 'image/webp';
   if (lower.endsWith('.bmp')) return 'image/bmp';
   if (lower.endsWith('.gif')) return 'image/gif';
   if (lower.endsWith('.txt') || lower.endsWith('.md')) return 'text/plain';

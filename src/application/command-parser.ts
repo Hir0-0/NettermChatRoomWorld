@@ -8,6 +8,9 @@ import type { AsciiCharsetMode } from '../domain/types.js';
 export type ParsedCommand =
   | { readonly type: 'help' }
   | { readonly type: 'nick'; readonly newNick: string }
+  | { readonly type: 'status'; readonly status: string }
+  | { readonly type: 'badge'; readonly badge: string }
+  | { readonly type: 'avatar'; readonly avatar: string }
   | { readonly type: 'users' }
   | { readonly type: 'msg'; readonly targetNick: string; readonly text: string }
   | { readonly type: 'send'; readonly filePath: string; readonly targetNick?: string }
@@ -18,6 +21,7 @@ export type ParsedCommand =
       readonly mode?: AsciiCharsetMode;
       readonly compact?: boolean;
       readonly broadcast: boolean;
+      readonly sticker?: boolean;
     }
   | { readonly type: 'crypto'; readonly subcommand?: 'verify'; readonly targetNick?: string }
   | { readonly type: 'connect'; readonly host: string; readonly port: number }
@@ -78,6 +82,18 @@ export function parseCommandLine(rawInput: string): ParsedCommand {
     case '/alias':
       return { type: 'nick', newNick: rest };
 
+    case '/status':
+    case '/bio':
+      return { type: 'status', status: rest };
+
+    case '/badge':
+    case '/tag':
+      return { type: 'badge', badge: rest };
+
+    case '/avatar':
+    case '/icone':
+      return { type: 'avatar', avatar: rest };
+
     case '/users':
     case '/peers':
     case '/lista':
@@ -108,7 +124,9 @@ export function parseCommandLine(rawInput: string): ParsedCommand {
     }
 
     case '/ascii':
-    case '/ascii-send': {
+    case '/ascii-send':
+    case '/sticker':
+    case '/figurinha': {
       const args = splitArgs(rest);
       const filePath = args[0] ?? '';
       let width: number | undefined;
@@ -127,13 +145,15 @@ export function parseCommandLine(rawInput: string): ParsedCommand {
         }
       }
 
+      const isSticker = cmd === '/sticker' || cmd === '/figurinha';
       return {
         type: 'ascii',
         filePath,
         width,
         mode,
-        compact,
-        broadcast: cmd === '/ascii-send',
+        compact: compact || isSticker,
+        broadcast: cmd === '/ascii-send' || isSticker,
+        sticker: isSticker,
       };
     }
 

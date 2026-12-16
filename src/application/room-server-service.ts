@@ -24,7 +24,10 @@ import type { AppPayload } from '../contracts/protocol.js';
 import { NetTermStreamParser } from '../contracts/telnet.js';
 import {
   VALID_ANSI_COLORS,
+  sanitizeAvatar,
+  sanitizeBadge,
   sanitizeNickname,
+  sanitizeStatus,
   type AnsiColorName,
   type LocalIdentityKeys,
   type PeerPublicBundle,
@@ -54,6 +57,9 @@ interface ConnectedClient {
   readonly peerId: string;
   nick: string;
   color: AnsiColorName;
+  status: string;
+  badge: string;
+  avatar: string;
   readonly transportMode: TransportMode;
   readonly remoteAddress: string;
   readonly link?: EncryptedTcpLink;
@@ -102,6 +108,9 @@ export class RoomServerService {
       transportMode: c.transportMode,
       fingerprint: c.publicBundle?.fingerprint ?? null,
       color: c.color,
+      status: c.status,
+      badge: c.badge,
+      avatar: c.avatar,
       remoteAddress: c.remoteAddress,
       verified: c.verified,
       publicBundle: c.publicBundle,
@@ -223,6 +232,9 @@ export class RoomServerService {
       peerId: link.remoteBundle.peerId,
       nick,
       color: 'cyan',
+      status: 'Online · CifraChain E2EE',
+      badge: 'PQC',
+      avatar: '◈',
       transportMode: 'cifrachain-e2ee',
       remoteAddress: link.remoteAddress,
       link,
@@ -275,6 +287,9 @@ export class RoomServerService {
       peerId,
       nick,
       color: 'yellow',
+      status: 'Terminal Legado NetTerm',
+      badge: 'BBS',
+      avatar: '>',
       transportMode: 'legacy-bbs',
       remoteAddress,
       legacySocket: socket,
@@ -394,6 +409,9 @@ export class RoomServerService {
               id: payload.id,
               body: sanitizedMsg,
               senderNick: sender.nick,
+              senderColor: sender.color,
+              senderBadge: sender.badge,
+              senderAvatar: sender.avatar,
               timestamp,
             });
           } else if (target.legacySocket && !target.legacySocket.destroyed) {
@@ -485,6 +503,33 @@ export class RoomServerService {
         return;
       }
 
+      case 'profile_update': {
+        const oldNick = sender.nick;
+        const desiredNick = sanitizeNickname(payload.nick);
+        const nickChanged = desiredNick.toLowerCase() !== oldNick.toLowerCase();
+        if (nickChanged) {
+          const nextNick = this.allocateUniqueNick(desiredNick);
+          sender.nick = nextNick;
+          if (sender.publicBundle) {
+            (sender as { publicBundle: PeerPublicBundle }).publicBundle = {
+              ...sender.publicBundle,
+              nick: nextNick,
+            };
+          }
+        }
+        if (VALID_ANSI_COLORS.includes(payload.color)) {
+          sender.color = payload.color;
+        }
+        sender.status = sanitizeStatus(payload.status);
+        sender.badge = sanitizeBadge(payload.badge);
+        sender.avatar = sanitizeAvatar(payload.avatar);
+        this.broadcastDirectory();
+        if (nickChanged) {
+          this.broadcastSystemNotice('info', `[*] ${oldNick} agora se chama ${sender.nick}.`);
+        }
+        return;
+      }
+
       case 'users_request': {
         sender.link?.sendPayload({
           kind: 'users_directory',
@@ -514,6 +559,42 @@ export class RoomServerService {
             );
           }
         }
+        return;
+      }
+
+      case 'ascii_sticker': {
+        const recipients = payload.targetNick
+          ? ([this.findClientByNick(payload.targetNick)].filter(Boolean) as ConnectedClient[])
+          : Array.from(this.clients.values());
+
+        for (const target of recipients) {
+          if (target.peerId === sender.peerId && !payload.targetNick) continue;
+          if (target.link) {
+            target.link.sendPayload({
+              ...payload,
+              senderNick: sender.nick,
+              senderColor: sender.color,
+              senderBadge: sender.badge,
+              senderAvatar: sender.avatar,
+            });
+          } else if (target.legacySocket && !target.legacySocket.destroyed) {
+            // Monochrome ASCII fallback for legacy NetTerm / Telnet TCP clients
+            const crlfArt = payload.plainText.replace(/\r?\n/g, '\r\n');
+            target.legacySocket.write(
+              `\r\x1b[K[FIGURINHA ASCII de ${sender.nick} :: ${payload.fileName} (${payload.width}x${payload.height})]\r\n` +
+                `${crlfArt}\r\n> `,
+            );
+          }
+        }
+
+        void this.history.append({
+          timestamp: payload.timestamp || new Date().toISOString(),
+          scope: 'ascii',
+          sender: sender.nick,
+          target: payload.targetNick,
+          encrypted: !this.hasLegacyClients(),
+          content: `[Figurinha ASCII: ${payload.fileName} ${payload.width}x${payload.height}]`,
+        });
         return;
       }
 
@@ -615,9 +696,31 @@ export class RoomServerService {
         return;
       }
 
+      case 'status': {
+        client.status = sanitizeStatus(parsed.status);
+        this.broadcastDirectory();
+        socket.write(`\r\n[OK] Status atualizado: ${client.status || '(vazio)'}\r\n> `);
+        return;
+      }
+
+      case 'badge': {
+        client.badge = sanitizeBadge(parsed.badge);
+        this.broadcastDirectory();
+        socket.write(`\r\n[OK] Badge atualizado: ${client.badge || '(vazio)'}\r\n> `);
+        return;
+      }
+
+      case 'avatar': {
+        client.avatar = sanitizeAvatar(parsed.avatar);
+        this.broadcastDirectory();
+        socket.write(`\r\n[OK] Avatar atualizado: ${client.avatar}\r\n> `);
+        return;
+      }
+
       case 'color': {
         if (VALID_ANSI_COLORS.includes(parsed.colorName as AnsiColorName)) {
           client.color = parsed.colorName as AnsiColorName;
+          this.broadcastDirectory();
           socket.write(
             `\r\n${colorize(`[OK] Cor alterada para ${client.color}.`, client.color, ansi)}\r\n> `,
           );

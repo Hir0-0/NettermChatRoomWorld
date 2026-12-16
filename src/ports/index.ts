@@ -7,6 +7,7 @@ import type { DomainError, Result } from '../domain/result.js';
 import type {
   AsciiRenderOptions,
   AsciiRenderResult,
+  ColoredAsciiStickerData,
   CryptoSessionSnapshot,
   HistoryEntry,
   LocalIdentityKeys,
@@ -92,6 +93,11 @@ export interface AsciiConverterPort {
     buffer: Buffer,
     options?: AsciiRenderOptions,
   ): Promise<Result<AsciiRenderResult, DomainError>>;
+
+  renderStickerBuffer(
+    buffer: Buffer,
+    options?: AsciiRenderOptions,
+  ): Promise<Result<ColoredAsciiStickerData, DomainError>>;
 }
 
 export interface HistoryStorePort {

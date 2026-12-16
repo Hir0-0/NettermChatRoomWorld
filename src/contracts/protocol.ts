@@ -4,7 +4,13 @@
  */
 
 import { domainError, err, ok, type DomainError, type Result } from '../domain/result.js';
-import type { AsciiCharsetMode, PeerPublicBundle, RoomUserSummary } from '../domain/types.js';
+import type {
+  AnsiColorName,
+  AsciiCharsetMode,
+  ColoredAsciiSpan,
+  PeerPublicBundle,
+  RoomUserSummary,
+} from '../domain/types.js';
 
 export const PROTOCOL_PREFIX = 'CCNET1 ';
 export const PROTOCOL_VERSION = 1;
@@ -86,6 +92,9 @@ export type AppPayload =
       readonly id: string;
       readonly body: string;
       readonly senderNick: string;
+      readonly senderColor?: AnsiColorName;
+      readonly senderBadge?: string;
+      readonly senderAvatar?: string;
       readonly timestamp: string;
     }
   | {
@@ -112,6 +121,14 @@ export type AppPayload =
   | {
       readonly kind: 'nick_change';
       readonly newNick: string;
+    }
+  | {
+      readonly kind: 'profile_update';
+      readonly nick: string;
+      readonly status: string;
+      readonly color: AnsiColorName;
+      readonly badge: string;
+      readonly avatar: string;
     }
   | {
       readonly kind: 'users_request';
@@ -160,6 +177,25 @@ export type AppPayload =
       readonly height: number;
       readonly mode: AsciiCharsetMode;
       readonly art: string;
+      readonly timestamp: string;
+    }
+  | {
+      /** Colored ASCII sticker payload (E2EE on wire, monochrome fallback for NetTerm) */
+      readonly kind: 'ascii_sticker';
+      readonly id: string;
+      readonly senderNick: string;
+      readonly senderColor?: AnsiColorName;
+      readonly senderBadge?: string;
+      readonly senderAvatar?: string;
+      readonly targetNick?: string;
+      readonly fileName: string;
+      readonly width: number;
+      readonly height: number;
+      readonly mode: AsciiCharsetMode;
+      /** Compact RLE colored spans per row */
+      readonly rows: readonly (readonly ColoredAsciiSpan[])[];
+      /** Plain monochrome ASCII fallback for legacy NetTerm/Telnet terminals */
+      readonly plainText: string;
       readonly timestamp: string;
     }
   | {

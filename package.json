@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "ui": "tsx src/main.ts ui",
     "server": "tsx src/main.ts server",
     "client": "tsx src/main.ts client",
     "p2p": "tsx src/main.ts p2p",

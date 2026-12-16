@@ -47,6 +47,24 @@ describe('parseCommandLine', () => {
       mode: 'compact',
       compact: true,
       broadcast: false,
+      sticker: false,
+    });
+    expect(parseCommandLine('/sticker foto.webp 40 blocks')).toEqual({
+      type: 'ascii',
+      filePath: 'foto.webp',
+      width: 40,
+      mode: 'blocks',
+      compact: true,
+      broadcast: true,
+      sticker: true,
+    });
+    expect(parseCommandLine('/status No Atelie')).toEqual({
+      type: 'status',
+      status: 'No Atelie',
+    });
+    expect(parseCommandLine('/badge DEV')).toEqual({
+      type: 'badge',
+      badge: 'DEV',
     });
     expect(parseCommandLine('/connect 25.10.20.30:4040')).toEqual({
       type: 'connect',

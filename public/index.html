@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ヒロ // HIRO — NetTerm CifraChain · Chat BBS TCP &amp; P2P</title>
+  <meta name="description" content="Sala de chat TCP estilo BBS / NetTerm com criptografia pós-quântica híbrida CifraChain (ML-KEM-768 + ECDH P-256 + ML-DSA-65 + AES-256-GCM), modo Hamachi/P2P direto e figurinhas em arte ASCII colorida." />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Science+Gothic:opsz,wdth,wght,YOPQ@8..144,25..151,100..900,25..135&family=JetBrains+Mono:wght@400;500;600;700&display=swap" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('lv-theme');
+        if (t === 'light' || t === 'dark') {
+          document.documentElement.setAttribute('data-theme', t);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Cabeçalho alinhado ao portfólio ヒロ // HIRO -->
+    <header class="site-header">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">ヒロ</div>
+        <div class="brand-text">
+          <span class="hiro-kicker prompt mono">ヒロ // hiro · cifrachain bbs</span>
+          <h1 class="brand-title">NETTERM<span>_P2P</span></h1>
+        </div>
+      </div>
+
+      <div class="header-status-strip">
+        <button type="button" class="status-chip" id="hdr-conn-chip" title="Abrir configuração de conexão">
+          <span class="status-dot" id="hdr-conn-dot"></span>
+          <span id="hdr-conn-label">DESCONECTADO</span>
+        </button>
+        <button type="button" class="status-chip status-chip--pqc" id="hdr-crypto-chip" title="Inspecionar criptografia CifraChain">
+          <span class="mono">PQC // ML-KEM-768</span>
+        </button>
+        <button type="button" class="profile-chip" id="hdr-profile-chip" title="Editar perfil e identidade">
+          <span class="profile-chip__avatar" id="hdr-avatar">ヒロ</span>
+          <span class="profile-chip__nick" id="hdr-nick">hiro</span>
+          <span class="profile-chip__badge" id="hdr-badge">PQC</span>
+        </button>
+        <button type="button" class="theme-toggle" id="btn-theme-toggle" aria-label="Alternar tema escuro/claro">
+          [CRT DARK]
+        </button>
+      </div>
+    </header>
+
+    <!-- Workspace principal: Feed/Terminal à esquerda + Barra lateral fixa à direita -->
+    <div class="workspace">
+      <main class="chat-stage" id="chat-dropzone">
+        <!-- Faixa compacta de sessão & alerta legado -->
+        <div class="stage-meta">
+          <div class="stage-meta__item">
+            <span class="meta-label">MODO</span>
+            <strong id="meta-mode">Aguardando conexão</strong>
+          </div>
+          <div class="stage-meta__item">
+            <span class="meta-label">ENDPOINT</span>
+            <strong class="mono" id="meta-endpoint">—</strong>
+          </div>
+          <div class="stage-meta__item stage-meta__item--fp">
+            <span class="meta-label">FINGERPRINT PQC</span>
+            <strong class="mono" id="meta-fp">carregando...</strong>
+          </div>
+          <div class="stage-meta__item">
+            <span class="meta-label">ONLINE</span>
+            <strong id="meta-users-count">0</strong>
+          </div>
+        </div>
+
+        <div class="legacy-banner is-hidden" id="legacy-banner" role="status">
+          <span>[!] Cliente legado NetTerm/Telnet (texto plano) conectado na sala. Para sigilo estrito ponta a ponta, use <code>/msg &lt;nick-e2ee&gt;</code> ou envie figurinhas/arquivos entre peers CifraChain.</span>
+        </div>
+
+        <div class="progress-banner is-hidden" id="progress-banner" role="status">
+          <div class="progress-banner__head">
+            <span id="progress-label">Transferência E2EE...</span>
+            <strong class="mono" id="progress-pct">0%</strong>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="progress-fill"></div>
+          </div>
+        </div>
+
+        <!-- Feed de mensagens, logs do terminal e figurinhas ASCII coloridas -->
+        <section class="chat-feed" id="chat-feed" aria-live="polite" aria-label="Mensagens do chat">
+          <div class="welcome-card" id="welcome-card">
+            <div class="welcome-card__eyebrow prompt mono">sessão cifrachain iniciada // pronta para pareamento</div>
+            <h2>Sala BBS TCP &amp; P2P Pós-Quântico</h2>
+            <p>
+              Use os botões da <strong>barra lateral direita</strong> para configurar uma sala TCP, conectar via <strong>Hamachi / P2P direto</strong>, editar seu perfil ou enviar <strong>figurinhas em arte ASCII colorida</strong> (arraste, cole com <code>Ctrl+V</code> ou clique no botão).
+            </p>
+            <p class="welcome-card__hint mono">
+              Prefere terminal? Comandos como <code>/nick</code>, <code>/msg</code>, <code>/users</code>, <code>/crypto</code>, <code>/connect</code> e <code>/help</code> continuam 100% ativos abaixo.
+            </p>
+            <div class="welcome-card__actions">
+              <button type="button" class="btn btn--primary" id="welcome-btn-connect">Configurar Conexão →</button>
+              <button type="button" class="btn" id="welcome-btn-profile">Editar Meu Perfil</button>
+              <button type="button" class="btn btn--pqc" id="welcome-btn-sticker">Testar Figurinha ASCII</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Overlay de arrastar e soltar imagens / arquivos -->
+        <div class="drop-overlay is-hidden" id="drop-overlay" aria-hidden="true">
+          <div class="drop-overlay__box">
+            <div class="prompt mono">solte o arquivo aqui</div>
+            <h3>Imagem (PNG/JPG/WEBP) → Figurinha ASCII Colorida</h3>
+            <p>Outros arquivos → Transferência Cifrada E2EE (SHA-256)</p>
+          </div>
+        </div>
+
+        <!-- Barra de composição híbrida (chat + comandos + colar imagem Ctrl+V) -->
+        <form class="composer" id="composer-form" autocomplete="off">
+          <button type="button" class="composer-icon-btn" id="btn-composer-sticker" title="Enviar imagem como figurinha ASCII colorida">
+            <span aria-hidden="true">▤</span>
+            <span class="sr-only">Enviar Figurinha ASCII</span>
+          </button>
+          <button type="button" class="composer-icon-btn" id="btn-composer-file" title="Enviar arquivo criptografado E2EE">
+            <span aria-hidden="true">⇧</span>
+            <span class="sr-only">Enviar Arquivo E2EE</span>
+          </button>
+          <div class="composer-input-wrap">
+            <span class="composer-prompt mono" aria-hidden="true">&gt;</span>
+            <input
+              type="text"
+              id="composer-input"
+              placeholder="Escreva uma mensagem, cole uma imagem (Ctrl+V) ou digite /comando..."
+              aria-label="Mensagem ou comando do terminal"
+            />
+          </div>
+          <button type="submit" class="btn btn--primary composer-send-btn" id="btn-composer-send">
+            Enviar →
+          </button>
+        </form>
+      </main>
+
+      <!-- Barra Lateral Direita Fixa organizada por categorias -->
+      <aside class="action-sidebar" aria-label="Painel rápido de ações">
+        <!-- Categoria 1: Conexão & Rede -->
+        <section class="sidebar-group">
+          <h2 class="sidebar-group__title">Conexão &amp; Rede</h2>
+          <div class="sidebar-stack">
+            <button type="button" class="side-btn side-btn--primary" id="side-btn-connection">
+              <span class="side-btn__icon">⇄</span>
+              <span>Configurar Conexão</span>
+            </button>
+            <button type="button" class="side-btn" id="side-btn-toggle-conn">
+              <span class="side-btn__icon" id="side-toggle-icon">▶</span>
+              <span id="side-toggle-label">Conectar Rápido</span>
+            </button>
+            <button type="button" class="side-btn" id="side-btn-copy-endpoint">
+              <span class="side-btn__icon">⎘</span>
+              <span>Copiar IP / Porta</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Categoria 2: Perfil & Sala -->
+        <section class="sidebar-group">
+          <h2 class="sidebar-group__title">Perfil &amp; Sala</h2>
+          <div class="sidebar-stack">
+            <button type="button" class="side-btn" id="side-btn-profile">
+              <span class="side-btn__icon">◈</span>
+              <span>Meu Perfil</span>
+            </button>
+            <button type="button" class="side-btn" id="side-btn-users">
+              <span class="side-btn__icon">◎</span>
+              <span>Usuários Online <em class="side-count" id="side-users-badge">0</em></span>
+            </button>
+            <button type="button" class="side-btn" id="side-btn-clear">
+              <span class="side-btn__icon">⌫</span>
+              <span>Limpar Tela</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Categoria 3: Segurança & CifraChain -->
+        <section class="sidebar-group">
+          <h2 class="sidebar-group__title">Segurança &amp; CifraChain</h2>
+          <div class="crypto-mini-card">
+            <div class="crypto-mini-card__row">
+              <span class="crypto-tag">NIST FIPS 203/204</span>
+              <span class="crypto-state" id="side-crypto-state">PRONTA</span>
+            </div>
+            <div class="crypto-mini-card__alg mono">ECDH P-256 + ML-KEM-768 + AES-256-GCM</div>
+            <div class="crypto-mini-card__fp mono" id="side-crypto-fp">----</div>
+          </div>
+          <div class="sidebar-stack">
+            <button type="button" class="side-btn side-btn--pqc" id="side-btn-crypto">
+              <span class="side-btn__icon">⛨</span>
+              <span>Inspecionar Cifra &amp; Chaves</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Categoria 4: Mídia & Arquivos -->
+        <section class="sidebar-group">
+          <h2 class="sidebar-group__title">Mídia &amp; Arquivos</h2>
+          <div class="sidebar-stack">
+            <button type="button" class="side-btn" id="side-btn-send-file">
+              <span class="side-btn__icon">⇧</span>
+              <span>Enviar Arquivo E2EE</span>
+            </button>
+            <button type="button" class="side-btn side-btn--accent" id="side-btn-send-sticker">
+              <span class="side-btn__icon">▤</span>
+              <span>Enviar Figurinha ASCII</span>
+            </button>
+          </div>
+          <p class="sidebar-tip mono">Dica: arraste uma imagem ou use <code>Ctrl+V</code> no chat.</p>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Inputs ocultos para seleção de arquivos e imagens -->
+  <input type="file" id="hidden-file-input" class="sr-only" />
+  <input type="file" id="hidden-sticker-input" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" class="sr-only" />
+
+  <!-- =========================================================
+       MODAL 1: CONFIGURAÇÃO DE CONEXÃO & PERFIS SALVOS
+       ========================================================= -->
+  <div class="modal" id="modal-connection" role="dialog" aria-modal="true" aria-labelledby="modal-conn-title">
+    <div class="modal__box modal__box--wide">
+      <div class="modal__head">
+        <div>
+          <span class="hiro-kicker prompt mono">rede // transporte tcp &amp; p2p</span>
+          <h2 id="modal-conn-title">Configuração de Conexão</h2>
+        </div>
+        <button type="button" class="modal__close" data-close-modal aria-label="Fechar">×</button>
+      </div>
+
+      <div class="conn-status-box" id="modal-conn-status-box">
+        <span class="status-dot" id="modal-conn-dot"></span>
+        <span id="modal-conn-status-text">Desconectado</span>
+      </div>
+      <div class="inline-alert is-hidden" id="modal-conn-error" role="alert"></div>
+
+      <!-- Seletor de Modo -->
+      <div class="mode-selector" role="radiogroup" aria-label="Modo de operação">
+        <button type="button" class="mode-card is-selected" data-conn-mode="server">
+          <strong>Servidor TCP</strong>
+          <span>Cria uma sala BBS que aceita clientes E2EE e NetTerm legado</span>
+        </button>
+        <button type="button" class="mode-card" data-conn-mode="client">
+          <strong>Cliente TCP</strong>
+          <span>Conecta com túnel CifraChain PQC a um servidor existente</span>
+        </button>
+        <button type="button" class="mode-card" data-conn-mode="p2p">
+          <strong>P2P Direto (Hamachi / LAN)</strong>
+          <span>Sem servidor central — conecta direto por IP:Porta</span>
+        </button>
+      </div>
+
+      <form id="form-connection" class="modal-form">
+        <div class="form-grid-2">
+          <label class="field">
+            <span id="label-conn-host">Host / IP de Bind</span>
+            <input type="text" id="input-conn-host" value="0.0.0.0" placeholder="0.0.0.0 ou 25.10.20.30" required />
+          </label>
+          <label class="field">
+            <span>Porta TCP</span>
+            <input type="number" id="input-conn-port" value="4040" min="1" max="65535" required />
+          </label>
+        </div>
+
+        <label class="field" id="field-room-name">
+          <span>Nome da Sala BBS</span>
+          <input type="text" id="input-conn-room" value="NetTerm CifraChain BBS" maxlength="60" />
+        </label>
+
+        <label class="field is-hidden" id="field-peer-address">
+          <span>Peer Remoto Inicial (Opcional — IP Hamachi/LAN:Porta)</span>
+          <input type="text" id="input-conn-peer" placeholder="Ex.: 25.10.20.30:4040 (ou conecte depois com /connect)" />
+        </label>
+
+        <label class="checkbox-field" id="field-strict-e2ee">
+          <input type="checkbox" id="input-conn-strict" />
+          <span>Modo Estrito E2EE (bloquear clientes legados NetTerm em texto plano)</span>
+        </label>
+
+        <div class="modal-actions">
+          <button type="submit" class="btn btn--primary" id="btn-conn-submit">Iniciar Servidor TCP →</button>
+          <button type="button" class="btn btn--danger is-hidden" id="btn-conn-disconnect">Desconectar</button>
+        </div>
+      </form>
+
+      <!-- Perfis / Atalhos Salvos Localmente -->
+      <div class="saved-profiles">
+        <div class="saved-profiles__head">
+          <h3>Perfis &amp; Atalhos Salvos</h3>
+          <div class="saved-profiles__save">
+            <input type="text" id="input-shortcut-name" placeholder="Nome do atalho (ex.: Hamachi Casa)" maxlength="32" />
+            <button type="button" class="btn btn--sm" id="btn-save-shortcut">Salvar Atual</button>
+          </div>
+        </div>
+        <div class="saved-profiles__list" id="saved-profiles-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 2: INFORMAÇÕES DO USUÁRIO & IDENTIDADE
+       ========================================================= -->
+  <div class="modal" id="modal-profile" role="dialog" aria-modal="true" aria-labelledby="modal-profile-title">
+    <div class="modal__box">
+      <div class="modal__head">
+        <div>
+          <span class="hiro-kicker prompt mono">identidade // perfil &amp; chaves</span>
+          <h2 id="modal-profile-title">Informações do Usuário</h2>
+        </div>
+        <button type="button" class="modal__close" data-close-modal aria-label="Fechar">×</button>
+      </div>
+
+      <!-- Prévia visual em tempo real -->
+      <div class="profile-preview" id="profile-preview">
+        <div class="profile-preview__avatar" id="prev-avatar">ヒロ</div>
+        <div class="profile-preview__body">
+          <div class="profile-preview__top">
+            <strong id="prev-nick">hiro</strong>
+            <span class="badge-pill" id="prev-badge">PQC</span>
+          </div>
+          <span class="profile-preview__status" id="prev-status">Online · CifraChain PQC</span>
+        </div>
+      </div>
+
+      <form id="form-profile" class="modal-form">
+        <div class="form-grid-2">
+          <label class="field">
+            <span>Apelido (Nick)</span>
+            <input type="text" id="input-prof-nick" maxlength="20" required />
+          </label>
+          <label class="field">
+            <span>Badge / Tag (até 10 caracteres)</span>
+            <input type="text" id="input-prof-badge" maxlength="10" placeholder="PQC, DEV, BBS..." />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Status / Bio curta</span>
+          <input type="text" id="input-prof-status" maxlength="80" placeholder="Ex.: Conectado via Hamachi // E2EE" />
+        </label>
+
+        <div class="field">
+          <span>Cor de Identificação</span>
+          <div class="color-swatches" id="profile-color-swatches">
+            <button type="button" class="swatch" data-color="green" title="Verde Terminal" style="--sw:#54D930"></button>
+            <button type="button" class="swatch" data-color="cyan" title="Azul Claro" style="--sw:#05AFF2"></button>
+            <button type="button" class="swatch" data-color="blue" title="Azul" style="--sw:#04B2D9"></button>
+            <button type="button" class="swatch" data-color="yellow" title="Laranja / Âmbar" style="--sw:#F2A03D"></button>
+            <button type="button" class="swatch" data-color="red" title="Vermelho" style="--sw:#F25430"></button>
+            <button type="button" class="swatch" data-color="magenta" title="Magenta" style="--sw:#e056fd"></button>
+            <button type="button" class="swatch" data-color="white" title="Creme / Claro" style="--sw:#F2E8D5"></button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span>Avatar / Ícone</span>
+          <div class="avatar-picker" id="profile-avatar-picker">
+            <button type="button" class="avatar-opt" data-avatar="ヒロ">ヒロ</button>
+            <button type="button" class="avatar-opt" data-avatar="◈">◈</button>
+            <button type="button" class="avatar-opt" data-avatar="⚡">⚡</button>
+            <button type="button" class="avatar-opt" data-avatar="⛨">⛨</button>
+            <button type="button" class="avatar-opt" data-avatar="👾">👾</button>
+            <button type="button" class="avatar-opt" data-avatar="🦊">🦊</button>
+            <button type="button" class="avatar-opt" data-avatar="⌘">⌘</button>
+            <button type="button" class="avatar-opt" data-avatar="★">★</button>
+            <input type="text" id="input-prof-avatar" class="avatar-custom-input" maxlength="2" placeholder="Ou digite" aria-label="Avatar personalizado" />
+          </div>
+        </div>
+
+        <div class="identity-box">
+          <div class="identity-box__head">
+            <span class="meta-label">IDENTIDADE CRIPTOGRÁFICA P2P (ML-DSA-65 + ML-KEM-768)</span>
+            <button type="button" class="btn btn--sm" id="btn-copy-fp">Copiar FP</button>
+          </div>
+          <div class="identity-box__fp mono" id="prof-crypto-fp">—</div>
+          <div class="identity-box__sub mono">Peer ID: <span id="prof-peer-id">—</span> · Sincronizado com <code>/nick</code>, <code>/status</code>, <code>/badge</code> e <code>/color</code></div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="submit" class="btn btn--primary">Salvar &amp; Sincronizar Perfil →</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 3: SEGURANÇA & INSPEÇÃO CIFRACHAIN
+       ========================================================= -->
+  <div class="modal" id="modal-crypto" role="dialog" aria-modal="true" aria-labelledby="modal-crypto-title">
+    <div class="modal__box modal__box--wide">
+      <div class="modal__head">
+        <div>
+          <span class="hiro-kicker prompt mono">cifrachain // nist fips 203 &amp; 204</span>
+          <h2 id="modal-crypto-title">Inspeção Criptográfica da Sessão</h2>
+        </div>
+        <button type="button" class="modal__close" data-close-modal aria-label="Fechar">×</button>
+      </div>
+
+      <div class="crypto-overview">
+        <div class="crypto-kv">
+          <span>Suíte Ativa</span>
+          <strong class="mono" id="crypto-suite-label">CifraChain Hybrid (ECDH P-256 + ML-KEM-768 + ML-DSA-65 + AES-256-GCM)</strong>
+        </div>
+        <div class="crypto-kv">
+          <span>Fingerprint Local</span>
+          <strong class="mono" id="crypto-local-fp">—</strong>
+        </div>
+        <div class="crypto-kv">
+          <span>Downloads Salvos em</span>
+          <strong class="mono" id="crypto-downloads-dir">—</strong>
+        </div>
+      </div>
+
+      <h3 class="modal-subhead">Sessões E2EE Ativas</h3>
+      <div id="crypto-sessions-list" class="sessions-list"></div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 4: USUÁRIOS / PEERS ONLINE
+       ========================================================= -->
+  <div class="modal" id="modal-users" role="dialog" aria-modal="true" aria-labelledby="modal-users-title">
+    <div class="modal__box">
+      <div class="modal__head">
+        <div>
+          <span class="hiro-kicker prompt mono">sala // diretório de peers</span>
+          <h2 id="modal-users-title">Usuários Conectados</h2>
+        </div>
+        <button type="button" class="modal__close" data-close-modal aria-label="Fechar">×</button>
+      </div>
+      <div id="modal-users-list" class="users-list"></div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 5: ESTÚDIO DE FIGURINHA ASCII COLORIDA
+       ========================================================= -->
+  <div class="modal" id="modal-sticker" role="dialog" aria-modal="true" aria-labelledby="modal-sticker-title">
+    <div class="modal__box modal__box--wide">
+      <div class="modal__head">
+        <div>
+          <span class="hiro-kicker prompt mono">mídia // figurinha ascii colorida e2ee</span>
+          <h2 id="modal-sticker-title">Enviar Figurinha em Arte ASCII Colorida</h2>
+        </div>
+        <button type="button" class="modal__close" data-close-modal aria-label="Fechar">×</button>
+      </div>
+
+      <div class="sticker-studio">
+        <div class="sticker-studio__controls">
+          <div class="sticker-file-bar">
+            <button type="button" class="btn btn--sm" id="btn-sticker-pick">Escolher Imagem (PNG/JPG/WEBP)</button>
+            <span class="mono" id="sticker-file-name">Nenhuma imagem selecionada</span>
+          </div>
+
+          <div class="form-grid-2">
+            <label class="field">
+              <span>Estilo dos Caracteres</span>
+              <select id="select-sticker-mode">
+                <option value="blocks" selected>Blocos (░▒▓█ — mais vibrante)</option>
+                <option value="compact">Compacta (.:+*#@)</option>
+                <option value="standard">Padrão BBS (.:-=+*#%@)</option>
+                <option value="detailed">Detalhada (70 níveis)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Largura (colunas): <strong id="sticker-width-val">42</strong></span>
+              <input type="range" id="range-sticker-width" min="24" max="56" value="42" step="2" />
+            </label>
+          </div>
+
+          <p class="sticker-note mono">
+            Enviada criptografada (E2EE) para peers modernos e com fallback monocromático automático para NetTerm puro.
+          </p>
+        </div>
+
+        <div class="sticker-studio__preview-wrap">
+          <div class="sticker-bubble sticker-bubble--preview" id="sticker-preview-bubble">
+            <div class="sticker-art" id="sticker-preview-art">
+              <span class="sticker-placeholder mono">Selecione, arraste ou cole (Ctrl+V) uma imagem PNG, JPG ou WEBP para gerar a figurinha ASCII colorida.</span>
+            </div>
+            <div class="sticker-meta mono">
+              <span id="sticker-preview-dims">aguardando imagem</span>
+              <span>E2EE ⛨</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn--primary" id="btn-sticker-send" disabled>Enviar Figurinha E2EE →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast de feedback rápido -->
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

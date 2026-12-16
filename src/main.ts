@@ -8,6 +8,7 @@ import { ReadlineTerminalAdapter } from './cli/terminal-adapter.js';
 import {
   createPeerNodeRuntime,
   createRoomServerRuntime,
+  createWebUiRuntime,
 } from './composition/runtime.js';
 import { JimpAsciiConverter } from './providers/ascii/jimp-ascii-converter.js';
 import { CifraChainCryptoProvider } from './providers/crypto/cifrachain-crypto.js';
@@ -19,6 +20,36 @@ async function main(): Promise<void> {
   switch (parsed.command) {
     case 'help': {
       console.log(renderCliUsage());
+      return;
+    }
+
+    case 'ui': {
+      const { server, controller } = await createWebUiRuntime({
+        uiHost: parsed.uiHost,
+        uiPort: parsed.uiPort,
+        nick: parsed.nick,
+        downloadsDir: parsed.downloadsDir,
+        identityPath: parsed.identityPath,
+        historyPath: parsed.historyPath,
+      });
+      const addr = await server.start();
+      const snap = controller.getSnapshot();
+      console.log('==============================================================================');
+      console.log('  ヒロ // HIRO — NETTERM CIFRACHAIN CHAT (WEB UI + TCP / P2P PQC)');
+      console.log('==============================================================================');
+      console.log(`  Interface Web : ${addr.url}`);
+      console.log(`  Identidade    : ${snap.identity.fingerprint}`);
+      console.log('  Modos         : Servidor TCP, Cliente TCP e P2P Direto (Hamachi / LAN)');
+      console.log('  Ctrl+C para encerrar.');
+      console.log('==============================================================================');
+
+      const shutdown = async () => {
+        console.log('\n[UI] Encerrando interface web e conexoes TCP/P2P...');
+        await server.stop();
+        process.exit(0);
+      };
+      process.once('SIGINT', () => void shutdown());
+      process.once('SIGTERM', () => void shutdown());
       return;
     }
 

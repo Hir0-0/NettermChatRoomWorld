@@ -5,26 +5,33 @@ Este documento descreve a organização modular do projeto seguindo os princípi
 ## 1. Camadas e Fluxo de Dependências
 
 ```text
+public/              # Interface Web (ヒロ // HIRO): HTML/CSS/JS puro + modais + barra lateral direita
 src/
-├── domain/          # Entidades puras, Result<T, E>, álgebra de erros (ZERO I/O)
-├── contracts/       # Protocolo de fio CCNET1, parsers de fronteira, parser Telnet/NetTerm
+├── domain/          # Entidades puras, UserProfile, ColoredAsciiStickerData, Result<T, E> (ZERO I/O)
+├── contracts/       # Protocolo de fio CCNET1 (inclui profile_update e ascii_sticker), parser Telnet/NetTerm
 ├── ports/           # Interfaces (CryptoProviderPort, AsciiConverterPort, FileStorePort, etc.)
 ├── providers/       # Implementações concretas isoladas por domínio técnico
 │   ├── crypto/      # CifraChain Hybrid PQC (@noble/post-quantum + node:crypto)
 │   ├── transport/   # TCP net.Socket, autodetecção NetTerm vs CCNET1, handshake E2EE
-│   ├── ascii/       # Conversor de imagem -> ASCII via Jimp
-│   └── storage/     # Persistência segura de arquivos, histórico JSONL e identidade PQC
-├── application/     # Casos de uso (RoomServerService, PeerNodeService, FileTransferService)
-├── composition/     # Raiz de composição (injeção de dependências)
+│   ├── ascii/       # Conversor de imagem -> ASCII monocromático e figurinhas coloridas RLE (Jimp)
+│   ├── storage/     # Persistência segura de arquivos, histórico JSONL e identidade PQC
+│   └── web/         # Adaptador HTTP + SSE (HttpUiServer) sem dependências externas
+├── application/     # RoomServerService, PeerNodeService, UiSessionController, FileTransferService
+├── composition/     # Raiz de composição (injeção de dependências para CLI e Web UI)
 ├── cli/             # Parser de argumentos e adaptador readline de terminal
-└── main.ts          # Entrypoint único da CLI
+└── main.ts          # Entrypoint único (ui | server | client | p2p | ascii | keygen)
 ```
 
 ### Regras de Fronteira (REA)
 - **`domain/`** não importa nenhuma outra camada nem bibliotecas de I/O.
 - **`contracts/`** parseia dados externos uma única vez na fronteira retornando `Result<T, DomainError>`.
-- **`application/`** depende apenas de `domain/`, `contracts/` e `ports/` (exceto pelo adaptador TCP orquestrado pela composição).
-- **`providers/`** encapsulam todas as bibliotecas de terceiros (`@noble/post-quantum`, `jimp`, `node:crypto`, `node:net`, `node:fs`).
+- **`application/`** orquestra casos de uso compartilhados entre CLI e Web UI via portas e eventos estruturados (`NodeUiEvent`), mantendo modais/botões e comandos de terminal 100% sincronizados.
+- **`providers/`** encapsulam todas as bibliotecas de terceiros (`@noble/post-quantum`, `jimp`, `node:crypto`, `node:net`, `node:http`, `node:fs`).
+
+### Figurinhas ASCII Coloridas (`ascii_sticker`)
+- Imagens PNG, JPG e WEBP (normalizadas via Canvas nativo no navegador) são convertidas em linhas compactas com compressão RLE de cor (`{ fg: "#rrggbb", text }[]`) acompanhadas de `plainText` monocromático.
+- O payload trafega integralmente dentro de `EncryptedFrame` (AES-256-GCM + ML-KEM-768 + ECDH P-256).
+- Na Web UI, é renderizado em moldura compacta estilo figurinha de WhatsApp; em clientes legados NetTerm/Telnet, o servidor envia automaticamente o fallback `plainText` com terminadores `\r\n`.
 
 ## 2. Protocolo Criptográfico CifraChain (`CCNET1`)
 
