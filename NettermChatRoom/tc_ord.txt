@@ -1,0 +1,145 @@
+                         【訂購 NetTerm】
+
+您可以透過電子郵件、信用卡或 CompuServe 共享程式註冊系統來註冊 NetTerm。
+當我們收到您的訂購單，會立刻寄給您一份註冊碼，以合法的使用 NetTerm。如
+果您需要從電子郵件（Email）收到註冊訊息，請務必寫清楚您的電子郵件地址。
+如果您需要的是磁片版的 NetTerm 或者厚厚的使用說明書，請利用一般的郵局寄
+來申請書，事實上，從網路上面的線上說明中，已經可以獲得充分說明了，但是
+我們當然也提供付費的印刷手冊。請特別註明您要註冊的 NetTerm 版本，版本訊
+息就刊在『關於』對話方塊內。
+
+
+
+從 CompuServe 註冊
+
+進入 CompuServe 系統，並輸入"GO SWREG"。這將會帶您到共享程式註冊系統。
+您在 CompuServe 的帳號會自動扣除註冊費用，註冊碼則會循  CompuServe Mail
+系統寄發。NetTerm 的產品編號是 5642。
+
+
+在網際網路保密式 WWW 上面使用信用卡註冊
+
+您可以使用萬事達卡、Visa卡或 Amex online，從您的 WWW 瀏覽器中找到在以下
+的網址：
+
+https://stomp.outreach.com/intersoft/
+https://stomp.outreach.com/intersoft/order_nojava.html
+
+以上的號碼僅提供信用卡購買。這個程式的作者不會收到這些號碼。
+
+任何有關出貨的情形、付費、登記、註冊項目、產品細節、技術支援、經銷的折
+扣、部分的使用執照、非信用卡訂貨等等情形，必須直接聯絡 InterSoft
+International, Inc.
+
+收到訊息後 24 小時之內必定即時處理。
+
+
+
+信用卡註冊
+
+僅用信用卡訂貨
+
+您可以使用萬事達卡、Visa卡、Amex 或者利用打電話 800-242-4775 轉 11996，
+或 713-524-6394 轉 11996，或傳真到 713-524-6398，或者利用 CIS Email 到
+71355.470@ compuserve.com，從 Public (software) Library 購買。您也可以
+從您的 WWW 瀏覽器上網際網路從下列的網址訂購：
+
+主要的  https://www.pslweb.com/cgi-win/psl_ords.exe/ITEM11996
+其次的  http://206.109.101.6/cgi-win/psl_ord.exe/ITEM11996
+
+您也可以寄信用卡購買：
+        PsL
+        P.O.Box 35705
+        Houston, TX 77235-5705
+
+以上的號碼僅提供信用卡購買。這個程式的作者不會收到這些號碼。
+
+任何有關出貨的情形、付費、登記、註冊項目、產品細節、技術支援、經銷的折
+扣、部分的使用執照、非信用卡訂貨等等情形，必須直接聯絡 InterSoft
+International, Inc.
+
+為了確保您能取得最新的版本，PsL 將會註明您訂購的時間，我們將會直接將產
+品寄送給您。
+NetTerm 在這裡的產品編號是 11996。
+
+
+直接寄送郵件訂購
+
+使用下面所附的訂購單，可以直接寄來訂購。這一個表格現在接受美國銀行所屬
+的美金支票。經由國際銀行的手續費通常要花美金 $25-30，非常昂貴。請一定要
+確實註明您的電子郵件地址。
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Name（姓名）___________________________________________________________
+
+Address（地址）________________________________________________________
+
+City（城市）________________ State（州省）_____ ZIP（郵遞區號）________
+
+Country (if not USA)（國家 ）_____________ Phone（電話）_______________
+
+Email Address（電子郵件信箱）__________________________________________
+
+[ ] NetTerm                $20.00  x ____ Units 單位    = $______
+[ ] NetTerm manual   手冊  $10.00  x ____ Units 單位    = $______
+[ ] NetTerm diskette 磁片  $ 6.00  x ____ Units 單位    = $______
+[ ] Win 3.1  [ ] Win 95/NT
+Subtotal 小計                                           = $______
+
+[ ] Texas sales tax (Texas Residents only) (8.25%)      = $______
+[ ] U.S. shipping and handling          $1.50           = $______
+[ ] Canadian shipping and handling      $2.00           = $______
+[ ] International shipping and handling $6.00           = $______
+
+Total 總計                                              = $______
+
+來信請寄: InterSoft International, Inc.
+          P. O. Box 218794
+          Houston, TX 77218-8794
+
+電子郵件請聯絡:
+          zkrr01@neosoft.com
+          InterSoft@compuserve.com
+
+程式下載位址:
+          http://starbase.neosoft.com/~zkrr01
+          ftp://www.neosoft.com/pub/users/z/zkrr01
+
+請選用 "InterSoft International, Inc." 能兌換的支票。收到訊息後 24 小時
+之內必定即時處理。請一定要寫明電子郵件地址，這樣才能讓我們定期提供註冊
+及升級的完整訊息。
+
+Any comments or suggestions about NetTerm?
+對 NetTerm 有什麼建議呢？
+
+_______________________________________________________________________
+
+_______________________________________________________________________
+
+_______________________________________________________________________
+
+Thank you for your comments!
+謝謝您的指教！
+
+

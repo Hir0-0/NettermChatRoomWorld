@@ -1,0 +1,82 @@
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0001
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GBARREIRA CRAVO                H            PROC. EM 19/09/2006              16:29:51
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       RUA 18                                                                           PRACA              528      362     13200
+ 5.155.0217.000-0  32 512 501 0001 43  P.M.V.R.                                
+
+ TOTAL CONTRIBUINTES ->     1
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0002
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GBRASILANDIA                   H            PROC. EM 19/09/2006              16:29:51
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       RUA DOS GAUCHOS                                                                  AREA      C        346      1853    24740
+ 3.325.0153.000-0  32 512 501 0001 43  P.M.V.R.                                
+       RUA RUA DO VALE                                                                  AREA      C        346      1855    24767
+ 3.325.0152.000-4  32 512 501 0001 43  P.M.V.R.                                
+
+ TOTAL CONTRIBUINTES ->     2
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0003
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GJARDIM BELVEDERE              H            PROC. EM 19/09/2006              16:29:51
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       ROD VRD 001 - DOS METALURGICOS                                                   AREA      C1       331      1154    08087
+ 3.279.0067.000-3  00 000 000 0000 00  P.M.V.R.                                
+
+ TOTAL CONTRIBUINTES ->     1
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0004
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GRETIRO                        H            PROC. EM 19/09/2006              16:29:51
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       RUA FREI HENRIQUE SOARES N.00167                                                  10       L        427      644     21865
+ 4.700.0010.001-0  32 512 501 0001 43  P.M.V.R.                                
+       RUA FREI HENRIQUE SOARES N.00167/01                                               10       L        427      644     21865
+ 4.700.0010.002-8  32 512 501 0001 43  P.M.V.R.                                
+       RUA FREI HENRIQUE SOARES N.00167/03                                               10       L        427      644     21865
+ 4.700.0010.004-4  32 512 501 0001 43  P.M.V.R.                                
+       RUA FREI HENRIQUE SOARES N.16702/02                                               10       L        427      644     21865
+ 4.700.0010.003-6  32 512 501 0001 43  P.M.V.R.                                
+       SVD G N.00040/101                                                                 36       L        427      1550    21679
+ 4.700.0036.001-1  32 512 501 0001 43  P.M.V.R.                                
+       SVD I N.00035                                                                     13       L        427      1552    21695
+ 4.700.0013.001-6  32 512 501 0001 43  P.M.V.R.                                
+
+ TOTAL CONTRIBUINTES ->     6
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0005
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GSANTO AGOSTINHO               H            PROC. EM 19/09/2006              16:29:51
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       RUA JAYME MARTINS N.00020                                                        AREA               601      637     15644
+ 6.159.0014.000-0  32 512 501 0001 43  P.M.V.R.                                
+       RUA SARGENTO PAULO MOREIRA N.00138                                                                  617      684     17426
+ 6.249.0804.000-3  32 512 501 0001 43  P.M.V.R.                                
+
+ TOTAL CONTRIBUINTES ->     2
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0006
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GVILA RICA(TRES POCOS)         H            PROC. EM 19/09/2006              16:29:51
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       RUA ERICKA BERBET N.00021                                                        AREA               335      2049    26808
+ 6.619.0208.000-8  32 512 501 0001 43  P.M.V.R.                                
+
+ TOTAL CONTRIBUINTES ->     1
+
+ QUANTIDADE TOTAL EMITIDA -> 13

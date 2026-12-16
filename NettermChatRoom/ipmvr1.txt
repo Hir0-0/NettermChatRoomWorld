@@ -1,0 +1,297 @@
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0001
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GACUDE                         H            PROC. EM 19/09/2006              16:23:42
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       RUA VER. ACACIO DA ROCHA (AC1) N.00104                                                              537      1226    15008
+ 5.282.0043.000-0  32 512 501 0001 43  PMVR ESCOLA MUNICIPAL PAULO VI          
+
+ TOTAL CONTRIBUINTES ->     1
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0002
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GATERRADO                      H            PROC. EM 19/09/2006              16:23:42
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       RUA GOV. LUIZ MONTEIRO PORTELA N.00298                                           AREA               107      764     01163
+ 1.130.0345.000-5  32 512 501 0001 43  PMVR - PRONTO SOCORRO MUNICIPAL         
+
+ TOTAL CONTRIBUINTES ->     1
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0003
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GBELMONTE                      H            PROC. EM 19/09/2006              16:23:42
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       RUA 21 DE JUNHO N.00006                                                           09                418      2902    27421
+ 4.137.0118.000-2  32 512 501 0001 43  PMVR                                    
+       RUA 21 DE JUNHO N.00008/101                                                       10                418      2902    27421
+ 4.137.0119.001-6  32 512 501 0001 43  PMVR                                    
+       RUA 21 DE JUNHO N.00010                                                           11                418      2902    27421
+ 4.137.0120.000-3  32 512 501 0001 43  PMVR                                    
+       RUA 21 DE JUNHO N.00012                                                           13                418      2902    27421
+ 4.137.0122.000-4  32 512 501 0001 43  PMVR                                    
+       RUA CAMBUCI N.00102                                                              AREA               422      1164    10588
+ 4.207.0374.000-8  32 512 501 0001 43  PMVR                                    
+       RUA CAMBUCI N.00102                                                              AREA               422      1164    10588
+ 4.207.0374.001-6  32 512 501 0001 43  PMVR                                    
+       RUA CAMBUCI N.00102                                                              AREA               422      1164    10588
+ 4.207.0374.002-4  32 512 501 0001 43  PMVR                                    
+       RUA CAMBUCI N.00102/101                                                          AREA               422      1164    10588
+ 4.207.0374.003-2  32 512 501 0001 43  PMVR                                    
+       RUA CAMBUCI N.00102/101                                                          AREA               422      1164    10588
+ 4.207.0374.004-0  32 512 501 0001 43  PMVR                                    
+       RUA CAMBUCI N.00102/FUNDOS                                                       AREA               422      1164    10588
+ 4.207.0374.005-9  32 512 501 0001 43  PMVR                                    
+       RUA ITAPERUNA N.00289                                                            AREA               423      1182    10758
+ 4.208.0303.000-2  32 512 501 0001 43  PMVR                                    
+       RUA RUA B(VILA CIDADANIA) N.00002                                                 17       B        418      2900    27405
+ 4.119.0105.000-9  32 512 501 0001 43  PMVR                                    
+       RUA RUA B(VILA CIDADANIA) N.00066                                                 29       B        418      2900    27405
+ 4.119.0117.000-4  32 512 501 0001 43  PMVR                                    
+       RUA RUA C(VILA DA CIDADANIA) N.00020                                              02       D        418      2901    27413
+ 4.119.0126.000-3  32 512 501 0001 43  PMVR                                    
+       VIA ALM. ADALBERTO NUNES N.05379                                                                    418      886     10251
+ 4.139.0066.000-4  32 512 501 0001 43  PMVR                                    
+
+ TOTAL CONTRIBUINTES ->    15
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0004
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GBRASILANDIA                   H            PROC. EM 19/09/2006              16:23:42
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       ROD BR 393 - LUCIO MEIRA                                                         AREA               324      497     06629
+ 3.619.0005.000-5  32 512 501 0001 43  PMVR - CANTEIRO DE OBRA/DADOS DE TESTE  
+       RUA 5 DE MAIO                                                                    AREA      C        346      1854    24759
+ 3.325.0073.000-5  32 512 501 0001 43  PMVR                                    
+       RUA ALAMEDA DOS GAUCHOS                                                                             346      1856    24775
+ 3.325.0122.000-0  32 512 501 0001 43  PMVR                                    
+       RUA DOS GAUCHOS                                                                  AREA               346      1853    24740
+ 3.325.0124.000-1  32 512 501 0001 43  PMVR                                    
+       RUA Q - NOVA PRIMAVERA                                                           AREA      A        347      2015    26379
+ 3.326.0021.000-3  32 512 501 0001 43  PMVR                                    
+       RUA Q - NOVA PRIMAVERA                                                          AREAINS             347      2015    26379
+ 3.326.0045.000-4  32 512 501 0001 43  PMVR                                    
+       RUA Q - NOVA PRIMAVERA                                                          AREAINS             347      2015    26379
+ 3.326.0046.000-0  32 512 501 0001 43  PMVR                                    
+
+ TOTAL CONTRIBUINTES ->     7
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0005
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GCASA DE PEDRA                 H            PROC. EM 19/09/2006              16:23:42
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       ROD VRD 001 - DOS METALURGICOS                                                                      333      1154    08397
+ 6.619.0224.000-5  32 512 501 0001 43  PMVR                                    
+       RUA 752                                                                          AREA               329      282     07650
+ 3.254.0915.000-7  32 512 501 0001 43  PMVR                                    
+
+ TOTAL CONTRIBUINTES ->     2
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0006
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GJARDIM AMALIA                 H            PROC. EM 19/09/2006              16:23:42
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       RUA PASCHOAL SILVA                                                               AREA      4        332      893     08125
+ 3.283.0026.000-7  32 512 501 0001 43  PMVR   ----AREA DE SERVIDAO             
+
+ TOTAL CONTRIBUINTES ->     1
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0007
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GRETIRO                        H            PROC. EM 19/09/2006              16:23:42
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       AV. RETIRO N.03180                                                                258               418      1283    10383
+ 4.095.0034.000-4  32 512 501 0001 43  PMVR   *ESCOLA MUNICIPAL PARA           
+       AV. RETIRO N.03294/FUNDOS                                                         253               418      1283    10383
+ 4.100.0005.001-9  32 512 501 0001 43  PMVR                                    
+       AV. RETIRO N.03294/FUNDOS                                                         253               418      1283    10383
+ 4.100.0005.002-7  32 512 501 0001 43  PMVR                                    
+       AV. RETIRO N.03294/FUNDOS                                                         253               418      1283    10383
+ 4.100.0005.003-5  32 512 501 0001 43  PMVR                                    
+       RUA GRANDES LOJAS N.00107                                                         250               418      659     10103
+ 4.100.0074.001-5  32 512 501 0001 43  PMVR - CASA DA MULHER                   
+
+ TOTAL CONTRIBUINTES ->     5
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0008
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GSANTO AGOSTINHO               H            PROC. EM 19/09/2006              16:23:42
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       RUA A- NUCLEO SAO JORGE                                                            1       A        627      2090    27308
+ 6.084.0001.000-7  32 512 501 0001 43  PMVR                                    
+       RUA A- NUCLEO SAO JORGE                                                            7       A        627      2090    27308
+ 6.084.0007.000-0  32 512 501 0001 43  PMVR                                    
+       RUA A- NUCLEO SAO JORGE                                                         AREA VR    ERD      627      2090    27308
+ 6.084.0078.000-7  32 512 501 0001 43  PMVR                                    
+       RUA B - NUCLEO SAO JORGE                                                           3       B        627      2091    27316
+ 6.084.0010.000-6  32 512 501 0001 43  PMVR                                    
+       RUA B - NUCLEO SAO JORGE                                                           4       B        627      2091    27316
+ 6.084.0011.000-1  32 512 501 0001 43  PMVR                                    
+       RUA B - NUCLEO SAO JORGE                                                           5       B        627      2091    27316
+ 6.084.0012.000-7  32 512 501 0001 43  PMVR                                    
+       RUA B - NUCLEO SAO JORGE                                                           8       B        627      2091    27316
+ 6.084.0015.000-3  32 512 501 0001 43  PMVR                                    
+       RUA B - NUCLEO SAO JORGE                                                          14       B        627      2091    27316
+ 6.084.0021.000-6  32 512 501 0001 43  PMVR                                    
+       RUA B - NUCLEO SAO JORGE                                                          15       B        627      2091    27316
+ 6.084.0022.000-1  32 512 501 0001 43  PMVR                                    
+       RUA B - NUCLEO SAO JORGE                                                          17       B        627      2091    27316
+ 6.084.0024.000-2  32 512 501 0001 43  PMVR                                    
+       RUA B - NUCLEO SAO JORGE                                                          19       B        627      2091    27316
+ 6.084.0026.000-3  32 512 501 0001 43  PMVR                                    
+       RUA B - NUCLEO SAO JORGE                                                          20       B        627      2091    27316
+ 6.084.0027.000-9  32 512 501 0001 43  PMVR                                    
+       RUA CALIFORNIA N.00235                                                             2       J        612      507     17086
+ 6.082.0008.001-0  32 512 501 0001 43  PMVR                                    
+       RUA CALIFORNIA N.00237/1013                                                        2       J        612      507     17086
+ 6.082.0008.002-8  32 512 501 0001 43  PMVR                                    
+       RUA CALIFORNIA N.00239/101                                                         4       J        612      507     17086
+ 6.082.0006.001-9  32 512 501 0001 43  PMVR                                    
+       RUA CALIFORNIA N.00279                                                             8       J        612      507     17086
+ 6.082.0002.001-7  32 512 501 0001 43  PMVR                                    
+       RUA CALIFORNIA N.00279/101                                                         8       J        612      507     17086
+ 6.082.0002.002-5  32 512 501 0001 43  PMVR                                    
+       RUA JOAO DO PRADO(NUCLEO SAO JORGE                                                16       C        627      2085    27251
+ 6.084.0054.000-6  32 512 501 0001 43  PMVR                                    
+       RUA JOAO DO PRADO(NUCLEO SAO JORGE                                                17       C        627      2085    27251
+ 6.084.0055.000-1  32 512 501 0001 43  PMVR                                    
+       RUA JOAO DO PRADO(NUCLEO SAO JORGE                                                29       C        627      2085    27251
+ 6.084.0067.000-7  32 512 501 0001 43  PMVR                                    
+       RUA JOAO DO PRADO(NUCLEO SAO JORGE                                                30       C        627      2085    27251
+ 6.084.0068.000-2  32 512 501 0001 43  PMVR                                    
+       RUA JOAO DO PRADO(NUCLEO SAO JORGE                                                 2       D        627      2085    27251
+ 6.084.0071.000-9  32 512 501 0001 43  PMVR                                    
+       RUA JOAO DO PRADO(NUCLEO SAO JORGE                                               AREA      VER      627      2085    27251
+ 6.084.0074.000-5  32 512 501 0001 43  PMVR                                    
+       RUA JOAO DO PRADO(NUCLEO SAO JORGE                                                13       C        627      2085    27251
+ 6.084.0079.000-2  32 512 501 0001 43  PMVR                                    
+       RUA LINO MOREIRA N.00202                                                        PA 202     12       602      745     19410
+ 6.063.0065.000-8  32 512 501 0001 43  PMVR                                    
+       RUA NATALIA CRISTINA-SAO JORGE                                                  AREA VE    RDE      627      2089    27294
+ 6.084.0076.000-6  32 512 501 0001 43  PMVR                                    
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0009
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GSANTO AGOSTINHO               H            PROC. EM 19/09/2006              16:23:42
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       RUA NATALIA CRISTINA-SAO JORGE                                                  AREA VE    RDE      627      2089    27294
+ 6.084.0077.000-1  32 512 501 0001 43  PMVR                                    
+       RUA NOVO MEXICO N.00376                                                            3       A        612      867     19739
+ 6.076.0003.001-1  32 512 501 0001 43  PMVR                                    
+       RUA VIELA C - NUCLEO SAO JORGE                                                    22       B        627      2092    27324
+ 6.084.0029.000-0  32 512 501 0001 43  PMVR                                    
+       RUA VIELA C - NUCLEO SAO JORGE                                                    24       B        627      2092    27324
+ 6.084.0031.000-0  32 512 501 0001 43  PMVR                                    
+       RUA VIELA C - NUCLEO SAO JORGE                                                    26       B        627      2092    27324
+ 6.084.0033.000-1  32 512 501 0001 43  PMVR                                    
+       RUA VIELA C - NUCLEO SAO JORGE                                                    29       B        627      2092    27324
+ 6.084.0036.000-8  32 512 501 0001 43  PMVR                                    
+       RUA VIELA D(NUCLEO SAO JORGE)                                                     25       C        627      2086    27260
+ 6.084.0063.000-5  32 512 501 0001 43  PMVR                                    
+       RUA VIELA D(NUCLEO SAO JORGE)                                                     26       C        627      2086    27260
+ 6.084.0064.000-0  32 512 501 0001 43  PMVR                                    
+       RUA VIELA D(NUCLEO SAO JORGE)                                                     27       C        627      2086    27260
+ 6.084.0065.000-6  32 512 501 0001 43  PMVR                                    
+       RUA VIELA D.ENOEMIA-N. SAO JORGE                                                   8       C        627      2087    27278
+ 6.084.0047.000-8  32 512 501 0001 43  PMVR                                    
+       RUA VIELA D.ENOEMIA-N. SAO JORGE                                                  10       C        627      2087    27278
+ 6.084.0049.000-9  32 512 501 0001 43  PMVR                                    
+       RUA VIELA D.ENOEMIA-N. SAO JORGE                                                  12       C        627      2087    27278
+ 6.084.0051.000-0  32 512 501 0001 43  PMVR                                    
+       RUA VISTA ALEGRE-NUCLEO SAO JORGE                                                AREA      VER      627      2093    27332
+ 6.084.0075.000-0  32 512 501 0001 43  PMVR                                    
+
+ TOTAL CONTRIBUINTES ->    39
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0010
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GSAO JOAO                      H            PROC. EM 19/09/2006              16:23:42
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       RUA SAO JOAO N.00023                                                              14       101      301      999     04898
+ 3.101.0027.000-6  32 512 501 0001 43  PMVR                                    
+
+ TOTAL CONTRIBUINTES ->     1
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0011
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GSESSENTA                      H            PROC. EM 19/09/2006              16:23:42
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       RUA 62                                                                                              218      193     04014
+ 2.310.0026.000-5  32 512 501 0001 43  PMVR                                    
+
+ TOTAL CONTRIBUINTES ->     1
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0012
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GSIDEROPOLIS                   H            PROC. EM 19/09/2006              16:23:42
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       RUA 60                                                                           AREA               330      154     23523
+ 3.230.0024.000-0  32 512 501 0001 43  PMVR                                    
+
+ TOTAL CONTRIBUINTES ->     1
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0013
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GTRES POCOS                    H            PROC. EM 19/09/2006              16:23:42
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       RUA 2 N.00186                                                                                       335      1666    19950
+ 3.619.0006.000-0  32 512 501 0001 43  PMVR                                    
+       RUA 2 N.00186/01                                                                                    335      1666    19950
+ 3.619.0006.001-9  32 512 501 0001 43  PMVR                                    
+       RUA 2 N.00186/02                                                                                    335      1666    19950
+ 3.619.0006.002-7  32 512 501 0001 43  PMVR                                    
+       RUA 2 N.00186/03                                                                                    335      1666    19950
+ 3.619.0006.003-5  32 512 501 0001 43  PMVR                                    
+
+ TOTAL CONTRIBUINTES ->     4
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0014
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GVILA MURY                     H            PROC. EM 19/09/2006              16:23:42
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       AV. JOSE ALVES PEREIRA                                                           AREA               401      758     19461
+ 4.067.0022.000-8  32 512 501 0001 43  PMVR        PERMISSAO DE USO            
+       RUA MANOEL DE ABREU N.00115                                                                         402      782     08850
+ 4.045.0011.000-8  32 512 501 0001 43  PMVR   * ESCOLA MUNICIPAL PARAIBA       
+
+ TOTAL CONTRIBUINTES ->     2
+
+PMVR/SMF - SISTEMA IMOBILIARIO                                       *RELIMOB*                                             PAG. 0015
+RELACAO DO CADASTRO IMOBILIARIO            BAIRRO: GVILA RICA(TRES POCOS)         H            PROC. EM 19/09/2006              16:23:42
+------------------------------------------------------------------------------------------------------------------------------------
+       ENDERECO                                                                         LOTE    QUADRA  LOTEAMENTO  VIA  COD.ACESSO
+ INSCRICAO               CPF/CGC                  NOME
+------------------------------------------------------------------------------------------------------------------------------------
+       RUA ERICKA BERBET N.08271/1                                                      AREA               335      2049    26808
+ 6.619.0206.001-5  32 512 501 0001 43  PMVR                                    
+
+ TOTAL CONTRIBUINTES ->     1
+
+ QUANTIDADE TOTAL EMITIDA -> 81

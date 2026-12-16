@@ -1,0 +1,162 @@
+Die Registrierung für NetTerm ist per Post, per Kreditkarte oder über
+das Shareware-Registrierungssystem von Compuserve möglich. Wenn wir Ihre
+Bestellung erhalten haben, erhalten Sie eine Registrierungsnummer,
+mit der Sie NetTerm legal betreiben dürfen. Wenn Sie die Registrierungsnummer
+per Email übermittelt bekommen möchten, benötigen wir hierfür die Email-Adresse.
+Wenn Sie NetTerm auf einer Diskette zugeschickt bekommen möchten oder
+einen Ausdruck der Dokumentation benötigen, schicken Sie uns das beigefügte
+Bestellformular zu. Eine ausführliche Dokumentation zu NetTerm erhalten Sie
+über die Online-Dokumentation. Sie können die Dokumentation jedoch auch in
+ausgedruckter Form von und bekommen. Geben Sie auch die NetTerm-Version an,
+für die Sie sich registrieren lassen möchten. Die aktuelle Versionsnummer
+von NetTerm finden Sie über den Menüpunkt 'Hilfe | Über...'.
+
+
+Registrierung über Compuserve
+
+Melden Sie sich bei CompuServe an und geben "GO SWREG" ein. Anschließend
+gelangen Sie in die Shareware-Registrierung. Ihr CompuServekonto wird
+mit der Registrierungsgebühr belastet, und Sie erhalten Ihre Registrierungs-
+nummer per CompuServe Mail. Die Produktnummer für NetTerm lautet 5642.
+
+
+
+Registrierung per Kreditkarte mit WWW Secure-Internet-Connection
+
+Sie können NetTerm mit der MasterCard, der VisaCard oder der AmexCard über den WWW-
+Browser bestellen, und zwar mit der folgenden URL:
+
+https://stomp.outreach.com/intersoft/
+
+DIESE ADRESSE GILT NUR FÜR BESTELLUNGEN PER KREDITKARTE.
+DER ENTWICKLER DIESES PROGRAMMS IST ÜBER DIESE ADRESSE NICHT EREICHBAR.
+
+Ihre Fragen bezüglich Versand der Ware, Rückerstattungen, Möglichkeiten
+der Registrierung, Produktinformationen, technischem Support, Preisen
+bei Mengenrabatten, Firmenlizenzen, Bestellungen ohne Kreditkarte usw.
+richten Sie bitte an InterSoft International, Inc.
+
+Eine Bestellung wird innerhalb von 24 Stunden nach Erhalt bearbeitet.
+
+
+
+Registrierung per Kreditkarte
+
+NUR FÜR BESTELLUNGEN PER KREDITKARTE
+
+Sie können NetTerm mit der MasterCard, der VisaCard, der AmexCard, über
+Discover von Public(software)Library (Telefonnummer 800-242-4775
+Ext. 11996 oder 713-524-6394 Ext. 11996 oder Faxnummer 713-524-6398)
+oder über die CIS-Emailadresse 71355.470@ compuserve.com bestellen.
+Sie können NetTerm auch über den WWW-Browser bestellen, und zwar mit
+einer der folgenden URLs:
+
+erstens         https://www.pslweb.com/cgi-win/psl_ords.exe/ITEM11996
+zweitens        http://206.109.101.6/cgi-win/psl_ord.exe/ITEM11996
+
+Bestellungen per Kreditkarte können auch an folgende Adresse geschickt
+werden:
+        PsL
+        P.O.Box 35705
+        Houston, TX 77235-5705
+
+DIESE ADRESSE GILT NUR FÜR BESTELLUNGEN PER KREDITKARTE.
+DER ENTWICKLER DIESES PROGRAMMS IST ÜBER DIESE ADRESSE NICHT EREICHBAR.
+
+Ihre Fragen bezüglich Versand, Rückerstattungen, Möglichkeiten
+der Registrierung, Produktinformationen, technischem Support, Preisen
+für Mengenrabatte, Firmenlizenzen, Bestellungen ohne Kreditkarte usw.
+richten Sie bitte an InterSoft International, Inc.
+
+Damit gewährleistet ist, daß Sie stets die aktuellste Version von NetTerm
+erhalten, teilt uns PsL das Datum der Bestellung mit, und wir senden
+die Software direkt an Sie.
+
+Die Produktnummer für NetTerm lautet 11996.
+
+
+
+Registrierung per Post
+
+Senden Sie Ihre Bestellung/Registrierung mit dem beigefügten Anmelde-
+formular per Post an uns. Als Zahlungsmittel werden lediglich Schecks
+(US-Dollar) akzeptiert, die auf eine Bank in den Vereinigten Staaten
+ausgestellt wurden.
+Die Bearbeitungsgebühren einer internationalen Bank für einen ausge-
+stellten Scheck sind mit $25-30 verhältnismäßig hoch. Geben Sie Ihre
+Email-Adresse so eindeutig wie möglich an.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Name __________________________________________________________________
+
+Adresse _______________________________________________________________
+
+Ort ______________________________ Land _________ PLZ _________________
+
+Staat (falls nicht USA) _____________________ Telefon _________________
+
+Email-Adresse _________________________________________________________
+
+[ ] NetTerm                    $20.00 x ____ Stück            = $______
+[ ] NetTerm-Dokumentation      $10.00 x ____ Stück            = $______
+[ ] NetTerm-Diskette          $ 6.00  x ____ Stück            = $______
+[ ] Win 3.1  [ ] Win 95/NT
+Zwischensumme                                                 = $______
+
+[ ] MwSt. (nur für Texas gültig)(8.25%)                 = $______
+[ ] Porto und Versand in den U.S.A.     $1.50           = $______
+[ ] Porto und Versand in Kanada         $2.00           = $______
+[ ] Porto und Versand weltweit          $6.00           = $______
+
+Gesamt                                                  = $______
+
+Adresse: InterSoft International, Inc.
+         P. O. Box 218794
+         Houston, TX 77218-8794
+
+Email-Adresse:
+         zkrr01@neosoft.com
+         InterSoft@compuserve.com
+
+Download-Adressen:
+         http://starbase.neosoft.com/~zkrr01
+         ftp://www.neosoft.com/pub/users/z/zkrr01
+
+Stellen Sie Ihre Schecks bitte auf "InterSoft International, Inc." aus.
+Wir bemühen uns, jede Bestellung innerhalb von 24 Stunden zu bearbeiten.
+Geben Sie auf jeden Fall Ihre Email-Adresse an. So können wir Ihnen die
+Informationen bezüglich der Registrierungsnummer und Updates innerhalb
+kurzer Zeit zukommen lassen.
+
+Haben Sie Bemerkungen oder Verbesserungsvorschläge?
+
+_______________________________________________________________________
+
+_______________________________________________________________________
+
+_______________________________________________________________________
+
+Vielen Dank!
+
+
+

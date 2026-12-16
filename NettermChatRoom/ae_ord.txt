@@ -1,0 +1,156 @@
+You can register NetTerm by mail, credit card or through the CompuServe
+Shareware Registration system.  When your order is received, we will
+send you a registration number to legally enable NetTerm.  If you want
+to receive the registration via electronic mail (Email), please clearly
+state your email address. If you require NetTerm on a diskette or a
+hard copy manual, please contact us by normal mail using the attached
+order form.  Extensive documentation of NetTerm is available with the
+on-line help system, but we do offer the complete hard copy manual.
+Please indicate the version of NetTerm that you wish to register.  The
+current version is listed within the NetTerm About dialog box.
+
+
+
+Register by CompuServe
+
+Log onto CompuServe and type "GO SWREG".  This will take you to the
+Shareware Registration system.  Your CompuServe account will be charged
+for the registration fee and your registration number will be sent to
+you via CompuServe Mail.  The product number for NetTerm is 5642.
+
+
+
+Register by Credit Card with a WWW Secure Internet Connection
+
+You can order with MC, Visa, or Amex online via the World Wide Web with
+your WWW browser using the following URL:
+
+https://stomp.outreach.com/intersoft/
+
+THE ABOVE NUMBERS ARE FOR CREDIT CARD ORDERS ONLY.
+THE AUTHOR OF THIS PROGRAM CANNOT BE REACHED AT THESE NUMBERS.
+
+Any questions about the status of the shipment of the order, refunds,
+registration options, product details, technical support, volume
+discount dealer pricing, site licenses, non-credit card orders, etc,
+must be sent to InterSoft International, Inc.
+
+Orders will be processed within 24 hours of receipt.
+
+
+
+Register by Credit Card
+
+CREDIT CARD ORDERS ONLY
+
+You can order with MC, Visa, Amex, or Discover from Public (software)
+Library by calling 800-242-4775 Ext. 11996 or 713-524-6394 Ext. 11996
+or by FAX to 713-524-6398 or by CIS Email to 71355.470@ compuserve.com.
+You can also order online via the World Wide Web with your WWW browser
+using the following URL's:
+
+Primary         https://www.pslweb.com/cgi-win/psl_ords.exe/ITEM11996
+Secondary       http://206.109.101.6/cgi-win/psl_ord.exe/ITEM11996
+
+You can also mail credit card orders to:
+        PsL
+        P.O.Box 35705
+        Houston, TX 77235-5705
+
+THE ABOVE NUMBERS ARE FOR CREDIT CARD ORDERS ONLY.
+THE AUTHOR OF THIS PROGRAM CANNOT BE REACHED AT THESE NUMBERS.
+
+Any questions about the status of the shipment of the order, refunds,
+registration options, product details, technical support, volume
+discount dealer pricing, site licenses, non-credit card orders, etc,
+must be sent to InterSoft International, Inc.
+
+To insure that you get the latest version, PsL will notify us the day
+of your order and we will ship the product directly to you.
+
+The product number for NetTerm is 11996.
+
+
+
+Register by Mail
+
+Use the attached order form to register/order by mail.  The only form
+of payment currently accepted are by check for United States dollars
+drawn on a United States bank.  The cost of processing a check drawn
+on an international bank is typically $25-30, which is prohibitively
+expensive.  Please specify your email address as clearly as possible.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Name __________________________________________________________________
+
+Address _______________________________________________________________
+
+City _____________________________ State _________ ZIP ________________
+
+Country (if not USA) _____________________ Phone ______________________
+
+Email Address _________________________________________________________
+
+[ ] NetTerm             $20.00 x ____ Units             = $______
+[ ] NetTerm manual      $10.00 x ____ Units             = $______
+[ ] NetTerm diskette    $ 6.00  x ____ Units            = $______
+[ ] Win 3.1  [ ] Win 95/NT
+Subtotal                                                = $______
+
+[ ] Texas sales tax (Texas Residents only) (8.25%)      = $______
+[ ] U.S. shipping and handling          $1.50           = $______
+[ ] Canadian shipping and handling      $2.00           = $______
+[ ] International shipping and handling $6.00           = $______
+
+Total                                                   = $______
+
+Mail to: InterSoft International, Inc.
+         P. O. Box 218794
+         Houston, TX 77218-8794
+
+Email Contact:
+         zkrr01@neosoft.com
+         InterSoft@compuserve.com
+
+Download Sites:
+         http://starbase.neosoft.com/~zkrr01
+         ftp://www.neosoft.com/pub/users/z/zkrr01
+
+Make checks payable to "InterSoft International, Inc."  We will attempt
+to ship all orders within 24 hours.  Please be sure to include an email
+address.  It will allow us to provide the registration information and
+update information in a timely manner.
+
+Any comments or suggestions about NetTerm?
+
+_______________________________________________________________________
+
+_______________________________________________________________________
+
+_______________________________________________________________________
+
+Thank you for your comments!
+
+
+

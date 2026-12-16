@@ -1,0 +1,5 @@
+expect 60 "login:"
+output "smfprod
+expect 60 "Password:"
+output "prodsic"
+
