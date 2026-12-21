@@ -1,0 +1,315 @@
+/* ============================================================================
+   CYBERDECK WEB OS — Etapa 2: Monitor Climático + Hub EcoSim & Active Wallpaper
+   ============================================================================ */
+
+/* Active Wallpaper Canvas inside #os-wallpaper */
+.os-wallpaper-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  opacity: 0.48;
+  pointer-events: none;
+  z-index: 0;
+}
+
+[data-theme="light"] .os-wallpaper-canvas {
+  opacity: 0.34;
+}
+
+/* ================= MONITOR CLIMÁTICO ================= */
+.weather-app {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  height: 100%;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.weather-search {
+  display: flex;
+  gap: 6px;
+}
+
+.weather-search input {
+  flex: 1;
+  padding: 8px 10px;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  color: var(--fg-body);
+  font: 12.5px var(--mono);
+  outline: none;
+}
+
+.weather-search input:focus {
+  border-color: var(--accent);
+}
+
+.weather-hero {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 14px;
+  align-items: center;
+  padding: 14px;
+  background: var(--panel);
+  border: 2px solid var(--border-strong);
+  box-shadow: var(--shadow);
+}
+
+.weather-ascii-box {
+  background: #070a07;
+  border: 1px solid var(--pqc-border);
+  padding: 10px 12px;
+  min-width: 152px;
+  text-align: center;
+}
+
+.weather-ascii-pre {
+  margin: 0;
+  font: 700 12px/1.15 var(--mono);
+  white-space: pre;
+}
+
+.weather-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.weather-summary__city {
+  font: 800 17px/1.1 var(--display);
+  text-transform: uppercase;
+  color: var(--fg);
+}
+
+.weather-summary__temp {
+  font: 800 32px/1 var(--display);
+  color: var(--accent);
+}
+
+.weather-summary__cond {
+  font-size: 12px;
+  color: var(--fg-body);
+}
+
+.weather-summary__src {
+  font-size: 10px;
+  color: var(--fg-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.weather-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.weather-metric {
+  padding: 8px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.weather-metric span {
+  font-size: 9.5px;
+  color: var(--fg-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.weather-metric strong {
+  font: 700 13px var(--mono);
+  color: var(--fg);
+}
+
+.weather-sim-section {
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.weather-sim-section__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--fg-soft);
+}
+
+.weather-sim-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.weather-error {
+  padding: 8px 10px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn);
+  font-size: 11.5px;
+}
+
+/* ================= HUB ECOSIM (TERRÁRIOS & AUTÔMATOS) ================= */
+.ecosim-app {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  height: 100%;
+  background: var(--bg);
+  min-height: 0;
+}
+
+.ecosim-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border-strong);
+  flex-wrap: wrap;
+}
+
+.ecosim-modes {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.ecosim-tab {
+  padding: 5px 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel-2);
+  color: var(--fg-body);
+  font: 700 10.5px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.ecosim-tab.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.ecosim-climate-pill {
+  padding: 4px 8px;
+  border: 1px solid var(--pqc-border);
+  background: var(--pqc-bg);
+  color: var(--accent);
+  font: 600 10.5px var(--mono);
+  white-space: nowrap;
+}
+
+.ecosim-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.ecosim-palette {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.eco-mat-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--input-bg);
+  color: var(--fg-body);
+  font: 600 10.5px var(--mono);
+}
+
+.eco-mat-btn.is-active {
+  border: 2px solid var(--accent);
+  color: var(--fg);
+  box-shadow: 2px 2px 0 var(--accent);
+}
+
+.eco-dot {
+  width: 9px;
+  height: 9px;
+  display: inline-block;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.ecosim-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ecosim-stage {
+  position: relative;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  background: #060906;
+  overflow: hidden;
+}
+
+.ecosim-canvas {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  border: 1px solid var(--border-strong);
+  cursor: crosshair;
+  touch-action: none;
+  background: #090d0a;
+}
+
+.ecosim-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  background: var(--panel);
+  border-top: 1px solid var(--border-strong);
+  font-size: 11px;
+  color: var(--fg-soft);
+  flex-wrap: wrap;
+}
+
+.ecosim-footer__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+  .weather-metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .weather-hero {
+    grid-template-columns: 1fr;
+  }
+}

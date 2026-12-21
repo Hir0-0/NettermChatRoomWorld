@@ -187,6 +187,7 @@
   // ================= RENDER SNAPSHOT =================
   function applySnapshot(snapshot) {
     state.snapshot = snapshot;
+    window.CyberdeckOS?.bus?.emit('comms:state', snapshot);
     const { connection, profile, identity, users, hasLegacyClients, sessions } = snapshot;
 
     // Header chips

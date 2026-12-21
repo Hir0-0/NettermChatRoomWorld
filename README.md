@@ -24,6 +24,11 @@ Aplicação de sala de chat TCP estilo **BBS / NetTerm** com **criptografia peer
 - **Criptografia P2P Pós-Quântica Híbrida (CifraChain):**
   - Somente bibliotecas consolidadas: **`@noble/post-quantum`** (**NIST FIPS 203 ML-KEM-768** + **NIST FIPS 204 ML-DSA-65**) e **`node:crypto`** (**ECDH P-256**, **HKDF-SHA256**, **AES-256-GCM**, **SHA-256**).
   - Proteção anti-replay, *Safety Number* verificável e envelopes **`CCHY1`** para `/msg` E2EE mesmo através de um servidor de sala.
+- **Retro / Cyberdeck Web OS (`npm run ui`):**
+  - **Núcleo do OS & Launcher do Portfólio:** desktop com janelas flutuantes (arrastar, redimensionar, minimizar, maximizar, fechar), efeito opcional de scanlines/CRT, barra de tarefas com relógio, status de conexão/E2EE, paleta de comandos (`Ctrl+K`), launcher de projetos do portfólio (`public/apps.json`) via `<iframe>` e botão **"+ Instalar App"**.
+  - **Monitor Climático + Hub de Terrários & Autômatos:** clima ao vivo via Open-Meteo (sem API key) com ícones ASCII coloridos conectado ao barramento do OS, e canvas interativo com **Terrário Vivo**, **Conway's Game of Life** e **Falling Sand**, com opção de fixar como **papel de parede ativo** do desktop.
+  - **GitHub Explorer (Por Sessão) + Notícias RSS + Zine BBS:** navegação de repositórios/arquivos/imagens em ASCII usando `username` ou PAT restrito à `sessionStorage`, agregador RSS/Atom (Tech/Games/Ciência) e editor Markdown/TXT com envio direto para o app **Comms**.
+  - **Laboratório Criativo e Utilitários:** **Estúdio Pixel & ASCII** (16×16/32×32 + importador com contraste → figurinha no Comms), **Deck de Áudio / Synth** (100% Web Audio API), **Dead Drop** (cofre efêmero com autodestruição por downloads/tempo), **Radar de Telemetria** (ping/latência e mapa visual de peers) e **Laboratório CifraChain Sandbox** (testes isolados de cifragem `CCHY1`).
 
 ---
 
@@ -272,22 +277,30 @@ Anote o **IP Externo** da VM (ex.: `34.95.120.55` — para que não mude ao rein
 
 ```text
 NettermChatRoomWorld/
-├── public/              # Interface Web (ヒロ // HIRO): index.html, styles.css, app.js, favicon.svg
+├── public/              # Cyberdeck Web OS (ヒロ // HIRO): index.html, styles.css, app.js, apps.json
+│   └── os/              # Módulos isolados do OS (event-bus, window-manager, desktop, weather, ecosim, github, rss, zine, pixel-studio, synth, deaddrop, telemetry, cifralab)
 ├── src/
 │   ├── domain/          # Tipos puros (UserProfile, ColoredAsciiStickerData, Result<T, E>)
 │   ├── contracts/       # Protocolo CCNET1 (inclui profile_update e ascii_sticker) + parser Telnet
 │   ├── ports/           # Interfaces (CryptoProviderPort, AsciiConverterPort, FileStorePort, etc.)
 │   ├── providers/
-│   │   ├── crypto/      # CifraChain Hybrid PQC (ML-KEM-768 + ML-DSA-65 + ECDH + AES-256-GCM)
+│   │   ├── crypto/      # CifraChain Hybrid PQC (ML-KEM-768 + ML-DSA-65 + ECDH + AES-256-GCM) + Sandbox isolado
 │   │   ├── transport/   # Transporte TCP, autodetecção legado vs E2EE e handshake
 │   │   ├── ascii/       # Conversor de imagens -> ASCII monocromático e figurinhas coloridas RLE
 │   │   ├── storage/     # Arquivos recebidos, histórico JSONL e chaves PQC
+│   │   ├── apps/        # Registro modular de apps (apps.json + validação de URL)
+│   │   ├── weather/     # Monitor Climático Open-Meteo (sem API key) + ícones ASCII coloridos
+│   │   ├── ecosim/      # Engine de Terrário Vivo, Game of Life e Falling Sand
+│   │   ├── github/      # GitHub Explorer stateless por sessão (PAT apenas em memória/header)
+│   │   ├── rss/         # Agregador leve de feeds RSS 2.0 / Atom
+│   │   ├── deaddrop/    # Cofre temporário efêmero com autodestruição (downloads/TTL)
+│   │   ├── telemetry/   # Coletor de telemetria e radar de peers/latência
 │   │   └── web/         # Servidor HTTP/SSE local (HttpUiServer) sem dependências extras
 │   ├── application/     # RoomServerService, PeerNodeService, UiSessionController, FileTransferService
 │   ├── composition/     # Raiz de composição (createRoomServerRuntime, createPeerNodeRuntime, createWebUiRuntime)
 │   ├── cli/             # Parser de argumentos e adaptador readline
 │   └── main.ts          # Entrypoint único (ui | server | client | p2p | ascii | keygen)
-├── tests/               # Suite Vitest (criptografia, protocolo/ASCII, E2E TCP/P2P e Web UI/figurinhas)
+├── tests/               # Suite Vitest (criptografia, protocolo/ASCII, E2E TCP/P2P, Web UI e módulos Cyberdeck OS)
 ├── scripts/             # Utilitário gerador de imagem de exemplo
 ├── docs/                # Documentação arquitetural (docs/ARCHITECTURE.md)
 └── NettermChatRoom/     # Cliente NetTerm legado preservado

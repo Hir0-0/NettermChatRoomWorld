@@ -12,6 +12,13 @@ import type {
   UiSessionController,
 } from '../../application/ui-session-controller.js';
 import type { AsciiCharsetMode, UserProfile } from '../../domain/types.js';
+import type { AppRegistryProvider, InstallAppRequest } from '../apps/app-registry.js';
+import type { CifraChainSandboxProvider } from '../crypto/cifrachain-sandbox.js';
+import type { CreateDeadDropRequest, DeadDropStore } from '../deaddrop/dead-drop-store.js';
+import type { GitHubSessionProvider } from '../github/github-session-provider.js';
+import type { RssCategoryId, RssFeedProvider } from '../rss/rss-feed-provider.js';
+import type { TelemetryProvider } from '../telemetry/telemetry-provider.js';
+import type { OpenMeteoProvider } from '../weather/open-meteo-provider.js';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -61,6 +68,13 @@ async function readJsonBody<T>(req: http.IncomingMessage): Promise<T> {
 
 export class HttpUiServer {
   private readonly controller: UiSessionController;
+  private readonly appRegistry?: AppRegistryProvider;
+  private readonly weatherProvider?: OpenMeteoProvider;
+  private readonly githubProvider?: GitHubSessionProvider;
+  private readonly rssProvider?: RssFeedProvider;
+  private readonly deadDropStore?: DeadDropStore;
+  private readonly telemetryProvider?: TelemetryProvider;
+  private readonly sandboxProvider?: CifraChainSandboxProvider;
   private readonly publicDir: string;
   private readonly host: string;
   private readonly port: number;
@@ -71,11 +85,25 @@ export class HttpUiServer {
 
   constructor(deps: {
     controller: UiSessionController;
+    appRegistry?: AppRegistryProvider;
+    weatherProvider?: OpenMeteoProvider;
+    githubProvider?: GitHubSessionProvider;
+    rssProvider?: RssFeedProvider;
+    deadDropStore?: DeadDropStore;
+    telemetryProvider?: TelemetryProvider;
+    sandboxProvider?: CifraChainSandboxProvider;
     publicDir: string;
     host?: string;
     port?: number;
   }) {
     this.controller = deps.controller;
+    this.appRegistry = deps.appRegistry;
+    this.weatherProvider = deps.weatherProvider;
+    this.githubProvider = deps.githubProvider;
+    this.rssProvider = deps.rssProvider;
+    this.deadDropStore = deps.deadDropStore;
+    this.telemetryProvider = deps.telemetryProvider;
+    this.sandboxProvider = deps.sandboxProvider;
     this.publicDir = path.resolve(deps.publicDir);
     this.host = deps.host ?? '127.0.0.1';
     this.port = deps.port ?? 3000;
@@ -274,6 +302,271 @@ export class HttpUiServer {
           return;
         }
         sendJson(res, 200, { ok: true });
+        return;
+      }
+
+      // Cyberdeck OS App Registry endpoints (Stage 1)
+      if (method === 'GET' && pathname === '/api/apps' && this.appRegistry) {
+        const apps = await this.appRegistry.listApps();
+        sendJson(res, 200, { ok: true, apps });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/apps' && this.appRegistry) {
+        const body = await readJsonBody<InstallAppRequest>(req);
+        const installed = await this.appRegistry.installApp(body);
+        if (!installed.ok) {
+          sendJson(res, 400, { ok: false, error: installed.error.message });
+          return;
+        }
+        const apps = await this.appRegistry.listApps();
+        sendJson(res, 201, { ok: true, app: installed.value, apps });
+        return;
+      }
+
+      if (method === 'DELETE' && pathname.startsWith('/api/apps/') && this.appRegistry) {
+        const appId = decodeURIComponent(pathname.slice('/api/apps/'.length));
+        const removed = await this.appRegistry.removeApp(appId);
+        if (!removed.ok) {
+          sendJson(res, 404, { ok: false, error: removed.error.message });
+          return;
+        }
+        const apps = await this.appRegistry.listApps();
+        sendJson(res, 200, { ok: true, apps });
+        return;
+      }
+
+      // Weather Monitor endpoint (Stage 2 — Open-Meteo + simulation presets)
+      if (method === 'GET' && pathname === '/api/weather' && this.weatherProvider) {
+        const preset = urlObj.searchParams.get('preset');
+        if (
+          preset === 'sunny' ||
+          preset === 'rain' ||
+          preset === 'storm' ||
+          preset === 'cold' ||
+          preset === 'night'
+        ) {
+          const weather = this.weatherProvider.getSimulationPreset(preset);
+          sendJson(res, 200, { ok: true, weather });
+          return;
+        }
+
+        const latRaw = urlObj.searchParams.get('lat');
+        const lonRaw = urlObj.searchParams.get('lon');
+        if (latRaw && lonRaw) {
+          const lat = Number.parseFloat(latRaw);
+          const lon = Number.parseFloat(lonRaw);
+          const label = urlObj.searchParams.get('label') ?? `${lat.toFixed(2)}, ${lon.toFixed(2)}`;
+          const resWeather = await this.weatherProvider.fetchByCoords(lat, lon, label);
+          if (!resWeather.ok) {
+            sendJson(res, 502, { ok: false, error: resWeather.error.message });
+            return;
+          }
+          sendJson(res, 200, { ok: true, weather: resWeather.value });
+          return;
+        }
+
+        const city = urlObj.searchParams.get('city') ?? 'Sao Paulo';
+        const resWeather = await this.weatherProvider.fetchByCity(city);
+        if (!resWeather.ok) {
+          sendJson(res, 502, { ok: false, error: resWeather.error.message });
+          return;
+        }
+        sendJson(res, 200, { ok: true, weather: resWeather.value });
+        return;
+      }
+
+      // Stage 3 — Stateless Per-Session GitHub Explorer (PAT read strictly from X-GitHub-Token header, never persisted)
+      if (method === 'GET' && pathname === '/api/github/repos' && this.githubProvider) {
+        const tokenHeader = req.headers['x-github-token'];
+        const token = typeof tokenHeader === 'string' ? tokenHeader : undefined;
+        const username = urlObj.searchParams.get('username') ?? undefined;
+        const resRepos = await this.githubProvider.listRepos({ username, token });
+        if (!resRepos.ok) {
+          sendJson(res, 400, { ok: false, error: resRepos.error.message });
+          return;
+        }
+        sendJson(res, 200, { ok: true, repos: resRepos.value });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/github/contents' && this.githubProvider) {
+        const tokenHeader = req.headers['x-github-token'];
+        const token = typeof tokenHeader === 'string' ? tokenHeader : undefined;
+        const owner = urlObj.searchParams.get('owner') ?? '';
+        const repo = urlObj.searchParams.get('repo') ?? '';
+        const dirPath = urlObj.searchParams.get('path') ?? '';
+        const resDir = await this.githubProvider.listDirectory({
+          owner,
+          repo,
+          path: dirPath,
+          token,
+        });
+        if (!resDir.ok) {
+          sendJson(res, 400, { ok: false, error: resDir.error.message });
+          return;
+        }
+        sendJson(res, 200, { ok: true, items: resDir.value });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/github/file' && this.githubProvider) {
+        const tokenHeader = req.headers['x-github-token'];
+        const token = typeof tokenHeader === 'string' ? tokenHeader : undefined;
+        const owner = urlObj.searchParams.get('owner') ?? '';
+        const repo = urlObj.searchParams.get('repo') ?? '';
+        const filePath = urlObj.searchParams.get('path') ?? '';
+        const widthRaw = urlObj.searchParams.get('width');
+        const asciiWidth = widthRaw ? Number.parseInt(widthRaw, 10) : undefined;
+        const resFile = await this.githubProvider.readFilePreview({
+          owner,
+          repo,
+          path: filePath,
+          token,
+          asciiWidth: asciiWidth && Number.isFinite(asciiWidth) ? asciiWidth : undefined,
+        });
+        if (!resFile.ok) {
+          sendJson(res, 400, { ok: false, error: resFile.error.message });
+          return;
+        }
+        sendJson(res, 200, { ok: true, preview: resFile.value });
+        return;
+      }
+
+      // Stage 3 — Lightweight RSS / Atom News Aggregator
+      if (method === 'GET' && pathname === '/api/rss/catalog' && this.rssProvider) {
+        sendJson(res, 200, { ok: true, feeds: this.rssProvider.getCatalog() });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/rss' && this.rssProvider) {
+        const customUrl = urlObj.searchParams.get('url');
+        if (customUrl) {
+          const resFeed = await this.rssProvider.fetchFeedUrl(customUrl, undefined, 'custom', 18);
+          if (!resFeed.ok) {
+            sendJson(res, 502, { ok: false, error: resFeed.error.message });
+            return;
+          }
+          sendJson(res, 200, { ok: true, items: resFeed.value });
+          return;
+        }
+
+        const catRaw = (urlObj.searchParams.get('category') ?? 'tech').toLowerCase();
+        const category: RssCategoryId =
+          catRaw === 'games' || catRaw === 'science' ? catRaw : 'tech';
+        const resCat = await this.rssProvider.fetchCategory(category);
+        if (!resCat.ok) {
+          sendJson(res, 502, { ok: false, error: resCat.error.message });
+          return;
+        }
+        sendJson(res, 200, { ok: true, category, items: resCat.value });
+        return;
+      }
+
+      // Stage 4 — Dead Drop (Self-Destructing Ephemeral Vault)
+      if (method === 'GET' && pathname === '/api/deaddrop' && this.deadDropStore) {
+        sendJson(res, 200, { ok: true, drops: this.deadDropStore.listSummaries() });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/deaddrop' && this.deadDropStore) {
+        const body = await readJsonBody<CreateDeadDropRequest>(req);
+        const created = this.deadDropStore.create({
+          ...body,
+          senderNick: body.senderNick || this.controller.getSnapshot().profile.nick,
+        });
+        if (!created.ok) {
+          sendJson(res, 400, { ok: false, error: created.error.message });
+          return;
+        }
+        sendJson(res, 201, {
+          ok: true,
+          drop: created.value,
+          drops: this.deadDropStore.listSummaries(),
+        });
+        return;
+      }
+
+      if (
+        method === 'POST' &&
+        pathname.startsWith('/api/deaddrop/') &&
+        pathname.endsWith('/claim') &&
+        this.deadDropStore
+      ) {
+        const dropId = decodeURIComponent(
+          pathname.slice('/api/deaddrop/'.length, -'/claim'.length),
+        );
+        const claimed = this.deadDropStore.claim(dropId);
+        if (!claimed.ok) {
+          sendJson(res, 404, { ok: false, error: claimed.error.message });
+          return;
+        }
+        sendJson(res, 200, {
+          ok: true,
+          claimed: claimed.value,
+          drops: this.deadDropStore.listSummaries(),
+        });
+        return;
+      }
+
+      if (method === 'DELETE' && pathname.startsWith('/api/deaddrop/') && this.deadDropStore) {
+        const dropId = decodeURIComponent(pathname.slice('/api/deaddrop/'.length));
+        const destroyed = this.deadDropStore.destroy(dropId);
+        if (!destroyed.ok) {
+          sendJson(res, 404, { ok: false, error: destroyed.error.message });
+          return;
+        }
+        sendJson(res, 200, { ok: true, drops: this.deadDropStore.listSummaries() });
+        return;
+      }
+
+      // Stage 4 — Cyberdeck Telemetry Radar
+      if (method === 'GET' && pathname === '/api/telemetry' && this.telemetryProvider) {
+        const telemetry = this.telemetryProvider.buildSnapshot({
+          uiSnapshot: this.controller.getSnapshot(),
+          activeDeadDrops: this.deadDropStore ? this.deadDropStore.countActive() : 0,
+        });
+        sendJson(res, 200, { ok: true, telemetry });
+        return;
+      }
+
+      // Stage 4 — Isolated CifraChain PQC Sandbox
+      if (method === 'POST' && pathname === '/api/sandbox/keygen' && this.sandboxProvider) {
+        const keyInfo = this.sandboxProvider.createSandboxKeypair();
+        sendJson(res, 200, { ok: true, keyInfo });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/sandbox/seal' && this.sandboxProvider) {
+        const body = await readJsonBody<{ sandboxId?: string; plaintext?: string }>(req);
+        const sealed = this.sandboxProvider.sealText({
+          sandboxId: body.sandboxId ?? '',
+          plaintext: body.plaintext ?? '',
+        });
+        if (!sealed.ok) {
+          sendJson(res, 400, { ok: false, error: sealed.error.message });
+          return;
+        }
+        sendJson(res, 200, { ok: true, sealed: sealed.value });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/sandbox/open' && this.sandboxProvider) {
+        const body = await readJsonBody<{
+          sandboxId?: string;
+          envelopeB64?: string;
+          signatureB64?: string;
+        }>(req);
+        const opened = this.sandboxProvider.openText({
+          sandboxId: body.sandboxId ?? '',
+          envelopeB64: body.envelopeB64 ?? '',
+          signatureB64: body.signatureB64 ?? '',
+        });
+        if (!opened.ok) {
+          sendJson(res, 400, { ok: false, error: opened.error.message, code: opened.error.code });
+          return;
+        }
+        sendJson(res, 200, { ok: true, opened: opened.value });
         return;
       }
 

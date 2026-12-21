@@ -1,0 +1,316 @@
+/* ============================================================================
+   CYBERDECK WEB OS — Etapa 4: Estúdio Pixel/ASCII, Synth, DeadDrop, Radar, CifraLab
+   ============================================================================ */
+
+/* ================= ESTÚDIO PIXEL & ASCII ================= */
+.px-app {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.px-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border-strong);
+  flex-wrap: wrap;
+}
+
+.px-workspace {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 12px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.px-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+}
+
+.px-canvas-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: #070a07;
+  border: 1px solid var(--border-strong);
+  padding: 10px;
+  min-height: 240px;
+}
+
+.px-canvas {
+  width: 240px;
+  height: 240px;
+  image-rendering: pixelated;
+  cursor: crosshair;
+  touch-action: none;
+  border: 1px solid var(--accent);
+  background: #090d0a;
+}
+
+.px-colors {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.px-swatch {
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--border-strong);
+}
+
+.px-swatch.is-active {
+  outline: 2px solid var(--fg);
+  outline-offset: 1px;
+}
+
+/* ================= DECK DE ÁUDIO / SYNTH ================= */
+.synth-app {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 12px 14px;
+  height: 100%;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.synth-scope {
+  width: 100%;
+  height: 82px;
+  background: #060906;
+  border: 1px solid var(--pqc-border);
+  display: block;
+}
+
+.synth-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  flex-wrap: wrap;
+}
+
+.synth-seq {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+}
+
+.synth-track {
+  display: grid;
+  grid-template-columns: 74px repeat(8, 1fr);
+  gap: 5px;
+  align-items: center;
+}
+
+.synth-track__label {
+  font: 700 10.5px var(--mono);
+  color: var(--fg-soft);
+  text-transform: uppercase;
+}
+
+.synth-step {
+  height: 26px;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+}
+
+.synth-step.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.synth-step.is-now {
+  outline: 2px solid var(--c-green);
+  outline-offset: -2px;
+}
+
+/* ================= DEAD DROP (COFRE EFÊMERO) ================= */
+.dd-app {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 12px;
+  height: 100%;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.dd-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+}
+
+.dd-textarea {
+  width: 100%;
+  min-height: 110px;
+  resize: vertical;
+  padding: 8px 10px;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  color: var(--fg-body);
+  font: 12px var(--mono);
+  outline: none;
+}
+
+.dd-card {
+  padding: 9px 10px;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--danger);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11.5px;
+}
+
+.dd-revealed {
+  padding: 10px;
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-border);
+  color: var(--fg);
+  font: 12px var(--mono);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ================= RADAR DE TELEMETRIA ================= */
+.tel-app {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  height: 100%;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.tel-top {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.tel-radar-box {
+  background: #060906;
+  border: 1px solid var(--ok-border);
+  display: grid;
+  place-items: center;
+  padding: 8px;
+}
+
+.tel-radar-canvas {
+  width: 176px;
+  height: 176px;
+  display: block;
+}
+
+.tel-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.tel-spark-canvas {
+  width: 100%;
+  height: 64px;
+  background: #060906;
+  border: 1px solid var(--pqc-border);
+  display: block;
+}
+
+/* ================= CIFRALAB SANDBOX ================= */
+.lab-app {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  height: 100%;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.lab-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.lab-box {
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lab-textarea {
+  width: 100%;
+  min-height: 78px;
+  resize: vertical;
+  padding: 7px 9px;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  color: var(--fg-body);
+  font: 11px var(--mono);
+  outline: none;
+}
+
+.lab-result {
+  padding: 8px 10px;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  font: 11.5px var(--mono);
+  word-break: break-word;
+}
+
+.lab-result--ok {
+  border-color: var(--ok-border);
+  background: var(--ok-bg);
+  color: var(--fg);
+}
+
+.lab-result--err {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+@media (max-width: 720px) {
+  .px-workspace,
+  .dd-app,
+  .tel-top,
+  .lab-grid {
+    grid-template-columns: 1fr;
+  }
+  .tel-metrics-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

@@ -1,0 +1,675 @@
+/* ============================================================================
+   CYBERDECK WEB OS — Etapa 1 (Desktop, Janelas Flutuantes, Barra de Tarefas, Ctrl+K)
+   Mantém 100% da paleta e estética ヒロ // HIRO (https://hir0-0.github.io/portfolio/)
+   ============================================================================ */
+
+/* Controle de CRT / Scanlines (alternável na barra de tarefas e Ctrl+K) */
+[data-crt="off"] body {
+  background-image: none !important;
+}
+[data-crt="off"] body::after {
+  display: none !important;
+}
+
+/* Desktop root */
+.os-desktop {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Fundo construtivista sutil do Cyberdeck (grade tática + marca d'água ヒロ) */
+.os-wallpaper {
+  position: fixed;
+  inset: 0 0 44px 0;
+  z-index: 1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(84, 217, 48, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(84, 217, 48, 0.055) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+[data-theme="light"] .os-wallpaper {
+  background-image:
+    linear-gradient(to right, rgba(26, 29, 24, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(26, 29, 24, 0.06) 1px, transparent 1px);
+}
+
+.os-wallpaper__watermark {
+  position: absolute;
+  right: 28px;
+  bottom: 20px;
+  text-align: right;
+  opacity: 0.22;
+  user-select: none;
+}
+
+.os-wallpaper__watermark strong {
+  display: block;
+  font: 800 32px/1 var(--display);
+  letter-spacing: -0.02em;
+  color: var(--fg);
+  text-transform: uppercase;
+}
+
+.os-wallpaper__watermark span {
+  font: 600 10px var(--mono);
+  letter-spacing: 0.2em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+
+/* Camada de ícones do desktop */
+.os-desktop-icons {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  bottom: 58px;
+  z-index: 10;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(auto-fill, 88px);
+  gap: 10px;
+  align-content: start;
+  pointer-events: none;
+}
+
+.desktop-icon {
+  pointer-events: auto;
+  width: 88px;
+  height: 86px;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.28);
+  color: var(--fg-body);
+  text-align: center;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+}
+
+.desktop-icon:hover {
+  border-color: var(--icon-accent, var(--accent));
+  transform: translate(-2px, -2px);
+  box-shadow: 4px 4px 0 var(--icon-accent, var(--accent));
+}
+
+.desktop-icon__glyph {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 30px;
+  background: var(--input-bg);
+  border: 1px solid var(--icon-accent, var(--accent));
+  color: var(--icon-accent, var(--fg));
+  font: 700 14px var(--mono);
+}
+
+.desktop-icon__label {
+  font: 700 10.5px/1.15 var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--fg);
+  max-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-icon__cat {
+  font-size: 8.5px;
+  color: var(--fg-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.desktop-icon--install {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+
+/* Camada de janelas flutuantes */
+.os-windows-layer {
+  position: fixed;
+  inset: 0 0 44px 0;
+  z-index: 20;
+  pointer-events: none;
+}
+
+/* Janela flutuante Cyberdeck */
+.os-win {
+  position: absolute;
+  pointer-events: auto;
+  display: grid;
+  grid-template-rows: 34px 1fr;
+  background: var(--panel);
+  border: 2px solid var(--border-strong);
+  box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.42);
+  overflow: hidden;
+  min-width: 420px;
+  min-height: 300px;
+}
+
+.os-win--iframe {
+  grid-template-rows: 34px 36px 1fr;
+}
+
+.os-win.is-focused {
+  border-color: var(--win-accent, var(--accent));
+  box-shadow: 6px 6px 0 var(--win-accent, var(--accent));
+}
+
+.os-win.is-minimized,
+.os-win.is-closed {
+  display: none !important;
+}
+
+.os-win.is-maximized {
+  left: 0 !important;
+  top: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  border-width: 1px;
+  box-shadow: none;
+}
+
+/* Barra de título da janela */
+.os-win__titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 8px 0 10px;
+  background: var(--panel-2);
+  border-bottom: 2px solid var(--border-strong);
+  cursor: grab;
+  user-select: none;
+}
+
+.os-win.is-focused .os-win__titlebar {
+  border-bottom-color: var(--win-accent, var(--accent));
+}
+
+.os-win__titlebar:active {
+  cursor: grabbing;
+}
+
+.os-win__title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.os-win__icon {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--win-accent, var(--accent));
+  background: var(--input-bg);
+  color: var(--win-accent, var(--fg));
+  font: 700 11px var(--mono);
+  flex-shrink: 0;
+}
+
+.os-win__title {
+  font: 800 12.5px var(--display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.os-win__tag {
+  font-size: 9.5px;
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--input-bg);
+  color: var(--fg-soft);
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.os-win__controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.os-win__ctrl {
+  width: 26px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  background: var(--input-bg);
+  color: var(--fg-body);
+  font: 700 12px/1 var(--mono);
+}
+
+.os-win__ctrl:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.os-win__ctrl--close:hover {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+/* Corpo da janela */
+.os-win__body {
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+/* App Comms encapsulado dentro da janela nativa sem regressões */
+.os-win__body .app-shell {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.os-win__body .site-header {
+  padding: 8px 14px;
+}
+
+.os-win__body .brand-mark {
+  width: 34px;
+  height: 34px;
+  font-size: 11px;
+}
+
+.os-win__body .brand-title {
+  font-size: 18px;
+}
+
+/* Barra de ações dos apps em iframe */
+.os-iframe-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 10px;
+  background: var(--input-bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.os-iframe-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.os-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel-2);
+  color: var(--fg-body);
+  font: 600 10px var(--mono);
+  text-transform: uppercase;
+  text-decoration: none;
+}
+
+.os-mini-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.os-mini-btn--accent {
+  background: var(--pqc-bg);
+  border-color: var(--pqc-border);
+  color: var(--accent);
+}
+
+.os-mini-btn--danger {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger);
+}
+
+.os-iframe-bar__url {
+  font-size: 10.5px;
+  color: var(--fg-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.os-win__body--iframe {
+  background: #0a0d0a;
+}
+
+.os-iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: #0a0d0a;
+}
+
+/* Shield invisível durante arraste/redimensionamento para o mouse não ficar preso no iframe */
+.os-iframe-shield {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+}
+
+body.os-is-interacting .os-iframe-shield {
+  display: block;
+}
+
+/* Alças de redimensionamento */
+.os-win__resize {
+  position: absolute;
+  z-index: 15;
+}
+
+.os-win__resize--e {
+  top: 34px;
+  right: 0;
+  bottom: 12px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.os-win__resize--w {
+  top: 34px;
+  left: 0;
+  bottom: 12px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.os-win__resize--s {
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.os-win__resize--se {
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, var(--win-accent, var(--accent)) 50%);
+  opacity: 0.7;
+}
+
+.os-win__resize--sw {
+  left: 0;
+  bottom: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nesw-resize;
+}
+
+/* ================= BARRA DE TAREFAS (TASKBAR) ================= */
+.os-taskbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 44px;
+  z-index: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 12px;
+  background: var(--panel);
+  border-top: 2px solid var(--accent-2);
+}
+
+.os-taskbar__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tb-launcher-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: 2px solid var(--accent);
+  font: 800 11px var(--display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.tb-launcher-btn:hover {
+  box-shadow: 3px 3px 0 var(--fg);
+  transform: translate(-1px, -1px);
+}
+
+.tb-windows {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  min-width: 0;
+  padding: 2px 0;
+}
+
+.tb-win-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--border-strong);
+  border-bottom: 2px solid var(--win-accent, var(--accent));
+  color: var(--fg-body);
+  font: 600 11px var(--mono);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tb-win-btn.is-focused {
+  background: var(--pqc-bg);
+  border-color: var(--win-accent, var(--accent));
+  color: var(--fg);
+}
+
+.tb-win-btn.is-minimized {
+  opacity: 0.65;
+  border-bottom-style: dashed;
+}
+
+.os-taskbar__right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.tb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  color: var(--fg-body);
+  font: 600 10.5px var(--mono);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.tb-pill:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.tb-pill.is-active {
+  border-color: var(--ok-border);
+  color: var(--fg);
+}
+
+.tb-pill--pqc {
+  color: var(--accent);
+  border-color: var(--pqc-border);
+}
+
+.tb-clock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.1;
+  padding: 2px 6px;
+  border-left: 1px solid var(--border);
+  font: 700 11px var(--mono);
+  color: var(--fg);
+}
+
+.tb-clock small {
+  font-size: 9px;
+  color: var(--fg-soft);
+}
+
+/* ================= GARANTIA DE Z-INDEX ACIMA DAS JANELAS ================= */
+.modal {
+  z-index: 900;
+}
+
+.toast-stack {
+  z-index: 950;
+  bottom: 58px;
+}
+
+/* ================= PALETA DE COMANDOS (CTRL+K) ================= */
+.palette-box {
+  max-width: 580px;
+  padding: 16px;
+  gap: 10px;
+}
+
+.palette-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--input-bg);
+  border: 2px solid var(--accent);
+}
+
+.palette-search-wrap input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: var(--fg-body);
+  font: 13.5px var(--mono);
+  outline: none;
+}
+
+.palette-kbd {
+  padding: 2px 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel-2);
+  color: var(--fg-soft);
+  font: 700 10px var(--mono);
+}
+
+.palette-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  text-align: left;
+  width: 100%;
+}
+
+.palette-item.is-selected,
+.palette-item:hover {
+  border-color: var(--accent);
+  background: var(--pqc-bg);
+}
+
+.palette-item__icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  color: var(--fg);
+  font: 700 12px var(--mono);
+  flex-shrink: 0;
+}
+
+.palette-item__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.palette-item__body strong {
+  font-size: 12.5px;
+  color: var(--fg);
+}
+
+.palette-item__body small {
+  font-size: 10.5px;
+  color: var(--fg-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-empty {
+  padding: 18px;
+  text-align: center;
+  color: var(--fg-soft);
+  font-size: 12px;
+}
+
+/* Responsivo: telas menores maximizam janela automaticamente */
+@media (max-width: 820px) {
+  .os-win {
+    min-width: 300px;
+  }
+  .os-taskbar__right .tb-pill--hide-sm {
+    display: none;
+  }
+}

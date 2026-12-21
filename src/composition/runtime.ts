@@ -16,6 +16,13 @@ import {
   loadIdentityKeys,
   saveIdentityKeys,
 } from '../providers/storage/local-storage.js';
+import { AppRegistryProvider } from '../providers/apps/app-registry.js';
+import { CifraChainSandboxProvider } from '../providers/crypto/cifrachain-sandbox.js';
+import { DeadDropStore } from '../providers/deaddrop/dead-drop-store.js';
+import { GitHubSessionProvider } from '../providers/github/github-session-provider.js';
+import { RssFeedProvider } from '../providers/rss/rss-feed-provider.js';
+import { TelemetryProvider } from '../providers/telemetry/telemetry-provider.js';
+import { OpenMeteoProvider } from '../providers/weather/open-meteo-provider.js';
 import { HttpUiServer } from '../providers/web/http-ui-server.js';
 
 export async function resolveOrCreateIdentity(
@@ -93,8 +100,25 @@ export async function createWebUiRuntime(options: {
   downloadsDir?: string;
   identityPath?: string;
   historyPath?: string;
+  customAppsPath?: string;
+  weatherProvider?: OpenMeteoProvider;
+  githubProvider?: GitHubSessionProvider;
+  rssProvider?: RssFeedProvider;
+  deadDropStore?: DeadDropStore;
+  telemetryProvider?: TelemetryProvider;
+  sandboxProvider?: CifraChainSandboxProvider;
   publicDir?: string;
-}): Promise<{ readonly server: HttpUiServer; readonly controller: UiSessionController }> {
+}): Promise<{
+  readonly server: HttpUiServer;
+  readonly controller: UiSessionController;
+  readonly appRegistry: AppRegistryProvider;
+  readonly weatherProvider: OpenMeteoProvider;
+  readonly githubProvider: GitHubSessionProvider;
+  readonly rssProvider: RssFeedProvider;
+  readonly deadDropStore: DeadDropStore;
+  readonly telemetryProvider: TelemetryProvider;
+  readonly sandboxProvider: CifraChainSandboxProvider;
+}> {
   const crypto = new CifraChainCryptoProvider();
   const asciiConverter = new JimpAsciiConverter();
   const fileStore = new LocalFileStore(
@@ -118,12 +142,42 @@ export async function createWebUiRuntime(options: {
     initialNick: options.nick,
   });
 
+  const resolvedPublicDir = options.publicDir ?? path.join(process.cwd(), 'public');
+  const appRegistry = new AppRegistryProvider({
+    catalogPath: path.join(resolvedPublicDir, 'apps.json'),
+    customStorePath:
+      options.customAppsPath ?? path.join(process.cwd(), '.netterm-chat', 'custom-apps.json'),
+  });
+  const weatherProvider = options.weatherProvider ?? new OpenMeteoProvider();
+  const githubProvider = options.githubProvider ?? new GitHubSessionProvider({ asciiConverter });
+  const rssProvider = options.rssProvider ?? new RssFeedProvider();
+  const deadDropStore = options.deadDropStore ?? new DeadDropStore();
+  const telemetryProvider = options.telemetryProvider ?? new TelemetryProvider();
+  const sandboxProvider = options.sandboxProvider ?? new CifraChainSandboxProvider(crypto);
+
   const server = new HttpUiServer({
     controller,
-    publicDir: options.publicDir ?? path.join(process.cwd(), 'public'),
+    appRegistry,
+    weatherProvider,
+    githubProvider,
+    rssProvider,
+    deadDropStore,
+    telemetryProvider,
+    sandboxProvider,
+    publicDir: resolvedPublicDir,
     host: options.uiHost ?? '127.0.0.1',
     port: options.uiPort ?? 3000,
   });
 
-  return { server, controller };
+  return {
+    server,
+    controller,
+    appRegistry,
+    weatherProvider,
+    githubProvider,
+    rssProvider,
+    deadDropStore,
+    telemetryProvider,
+    sandboxProvider,
+  };
 }

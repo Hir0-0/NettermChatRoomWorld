@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="pt-BR" data-theme="dark">
+<html lang="pt-BR" data-theme="dark" data-crt="on">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ヒロ // HIRO — NetTerm CifraChain · Chat BBS TCP &amp; P2P</title>
-  <meta name="description" content="Sala de chat TCP estilo BBS / NetTerm com criptografia pós-quântica híbrida CifraChain (ML-KEM-768 + ECDH P-256 + ML-DSA-65 + AES-256-GCM), modo Hamachi/P2P direto e figurinhas em arte ASCII colorida." />
+  <title>ヒロ // HIRO — Cyberdeck Web OS · Comms &amp; CifraChain P2P</title>
+  <meta name="description" content="Retro/Cyberdeck Web OS com Comms (Chatroom TCP/BBS NetTerm + CifraChain P2P Pós-Quântico), janelas flutuantes, launcher de apps do portfólio e figurinhas ASCII coloridas." />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -16,12 +16,49 @@
         if (t === 'light' || t === 'dark') {
           document.documentElement.setAttribute('data-theme', t);
         }
+        var crt = localStorage.getItem('cyberdeck_crt_mode');
+        if (crt === 'off' || crt === 'on') {
+          document.documentElement.setAttribute('data-crt', crt);
+        }
       } catch (e) {}
     })();
   </script>
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/os/os.css" />
+  <link rel="stylesheet" href="/os/stage2.css" />
+  <link rel="stylesheet" href="/os/stage3.css" />
+  <link rel="stylesheet" href="/os/stage4.css" />
 </head>
 <body>
+  <div class="os-desktop" id="cyberdeck-desktop">
+    <!-- Papel de parede tático / construtivista do Cyberdeck -->
+    <div class="os-wallpaper" id="os-wallpaper" aria-hidden="true">
+      <div class="os-wallpaper__watermark">
+        <span>ヒロ // hiro · cyberdeck web os</span>
+        <strong>ATELIÊ_OS</strong>
+      </div>
+    </div>
+
+    <!-- Grade de ícones do desktop (Comms + Portfólio + "+ Instalar App") -->
+    <nav class="os-desktop-icons" id="os-desktop-icons" aria-label="Aplicativos no desktop"></nav>
+
+    <!-- Camada de janelas flutuantes -->
+    <div class="os-windows-layer" id="os-windows-layer">
+      <!-- Janela Nativa: Comms (100% da interface atual do chat preservada) -->
+      <section class="os-win os-win--native is-focused" id="win-comms" role="region" aria-label="Comms — NetTerm CifraChain">
+        <div class="os-win__titlebar">
+          <div class="os-win__title-group">
+            <span class="os-win__icon">⇄</span>
+            <span class="os-win__title">Comms // NetTerm CifraChain</span>
+            <span class="os-win__tag mono">NATIVO · P2P PQC</span>
+          </div>
+          <div class="os-win__controls">
+            <button type="button" class="os-win__ctrl" data-win-action="min" title="Minimizar Comms">_</button>
+            <button type="button" class="os-win__ctrl" data-win-action="max" title="Maximizar / Restaurar Comms">□</button>
+            <button type="button" class="os-win__ctrl os-win__ctrl--close" data-win-action="close" title="Ocultar Comms (mantém sessão ativa)">×</button>
+          </div>
+        </div>
+        <div class="os-win__body">
   <div class="app-shell">
     <!-- Cabeçalho alinhado ao portfólio ヒロ // HIRO -->
     <header class="site-header">
@@ -218,6 +255,42 @@
         </section>
       </aside>
     </div>
+  </div>
+        </div>
+        <div class="os-win__resize os-win__resize--e" data-resize="e"></div>
+        <div class="os-win__resize os-win__resize--w" data-resize="w"></div>
+        <div class="os-win__resize os-win__resize--s" data-resize="s"></div>
+        <div class="os-win__resize os-win__resize--se" data-resize="se" title="Redimensionar"></div>
+        <div class="os-win__resize os-win__resize--sw" data-resize="sw"></div>
+      </section>
+    </div>
+
+    <!-- Barra de Tarefas Cyberdeck OS -->
+    <footer class="os-taskbar" id="cyberdeck-taskbar" aria-label="Barra de tarefas do Cyberdeck OS">
+      <div class="os-taskbar__left">
+        <button type="button" class="tb-launcher-btn" id="tb-btn-launcher" title="Abrir Launcher / Paleta (Ctrl+K)">
+          <span>ヒロ</span>
+          <span>OS</span>
+        </button>
+        <div class="tb-windows" id="tb-windows"></div>
+      </div>
+
+      <div class="os-taskbar__right">
+        <button type="button" class="tb-pill" id="tb-btn-comms-status" title="Status da conexão e criptografia do Comms">
+          <span class="status-dot" id="tb-conn-dot"></span>
+          <span id="tb-conn-label">OFFLINE</span>
+          <span class="tb-pill--pqc" id="tb-crypto-label">PQC OK</span>
+        </button>
+        <button type="button" class="tb-pill tb-pill--hide-sm" id="tb-btn-install" title="Instalar nova URL no desktop">+ App</button>
+        <button type="button" class="tb-pill" id="tb-btn-palette" title="Paleta de comandos rápida (Ctrl+K)">Ctrl+K</button>
+        <button type="button" class="tb-pill is-active tb-pill--hide-sm" id="tb-btn-crt" title="Alternar efeito CRT / Scanlines">[CRT ON]</button>
+        <button type="button" class="tb-pill tb-pill--hide-sm" id="tb-btn-theme" title="Alternar tema Dark / Creme">[DARK]</button>
+        <div class="tb-clock" title="Relógio local do Cyberdeck">
+          <span id="tb-clock-time">00:00:00</span>
+          <small id="tb-clock-date">--/--</small>
+        </div>
+      </div>
+    </footer>
   </div>
 
   <!-- Inputs ocultos para seleção de arquivos e imagens -->
@@ -501,9 +574,107 @@
     </div>
   </div>
 
+  <!-- =========================================================
+       MODAL OS 1: + INSTALAR APP WEB NO DESKTOP
+       ========================================================= -->
+  <div class="modal" id="modal-install-app" role="dialog" aria-modal="true" aria-labelledby="modal-install-title">
+    <div class="modal__box">
+      <div class="modal__head">
+        <div>
+          <span class="hiro-kicker prompt mono">cyberdeck os // launcher modular</span>
+          <h2 id="modal-install-title">+ Instalar App no Desktop</h2>
+        </div>
+        <button type="button" class="modal__close" data-close-modal aria-label="Fechar">×</button>
+      </div>
+
+      <div class="inline-alert is-hidden" id="install-app-error" role="alert"></div>
+
+      <form id="form-install-app" class="modal-form">
+        <div class="form-grid-2">
+          <label class="field">
+            <span>Nome do App</span>
+            <input type="text" id="input-app-name" maxlength="40" placeholder="Ex.: Excalidraw, Wiki, App Web" required />
+          </label>
+          <label class="field">
+            <span>Ícone / Símbolo (1-2 chars)</span>
+            <input type="text" id="input-app-icon" maxlength="2" value="⌘" placeholder="⌘" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>URL do Aplicativo (https://...)</span>
+          <input type="text" id="input-app-url" placeholder="https://hir0-0.github.io/portfolio/" required />
+        </label>
+
+        <div class="form-grid-2">
+          <label class="field">
+            <span>Categoria</span>
+            <input type="text" id="input-app-category" maxlength="18" value="Web" placeholder="Portfólio, Dev, Games..." />
+          </label>
+          <label class="field">
+            <span>Cor de Destaque</span>
+            <select id="input-app-accent">
+              <option value="#05AFF2">Azul Claro (#05AFF2)</option>
+              <option value="#54D930">Verde Terminal (#54D930)</option>
+              <option value="#F2A03D">Laranja (#F2A03D)</option>
+              <option value="#F25430">Vermelho (#F25430)</option>
+              <option value="#04B2D9">Azul (#04B2D9)</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Descrição curta (opcional)</span>
+          <input type="text" id="input-app-desc" maxlength="120" placeholder="Ferramenta ou projeto web executado em janela nativa" />
+        </label>
+
+        <label class="checkbox-field">
+          <input type="checkbox" id="input-app-open-now" checked />
+          <span>Abrir janela imediatamente após instalar</span>
+        </label>
+
+        <div class="modal-actions">
+          <button type="submit" class="btn btn--primary" id="btn-install-app-submit">Instalar no Desktop →</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL OS 2: PALETA DE COMANDOS RÁPIDA (CTRL+K)
+       ========================================================= -->
+  <div class="modal" id="modal-palette" role="dialog" aria-modal="true" aria-label="Paleta de Comandos Rápida">
+    <div class="modal__box palette-box">
+      <div class="palette-search-wrap">
+        <span class="composer-prompt mono">&gt;</span>
+        <input
+          type="text"
+          id="palette-input"
+          placeholder="Buscar app, comando do Comms ou ação do Cyberdeck OS..."
+          autocomplete="off"
+        />
+        <span class="palette-kbd">ESC</span>
+      </div>
+      <div class="palette-list" id="palette-list"></div>
+    </div>
+  </div>
+
   <!-- Toast de feedback rápido -->
   <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
 
+  <script src="/os/event-bus.js" defer></script>
+  <script src="/os/window-manager.js" defer></script>
   <script src="/app.js" defer></script>
+  <script src="/os/desktop.js" defer></script>
+  <script src="/os/weather-app.js" defer></script>
+  <script src="/os/ecosim-app.js" defer></script>
+  <script src="/os/github-app.js" defer></script>
+  <script src="/os/rss-app.js" defer></script>
+  <script src="/os/zine-app.js" defer></script>
+  <script src="/os/pixel-studio-app.js" defer></script>
+  <script src="/os/synth-app.js" defer></script>
+  <script src="/os/deaddrop-app.js" defer></script>
+  <script src="/os/telemetry-app.js" defer></script>
+  <script src="/os/cifralab-app.js" defer></script>
 </body>
 </html>

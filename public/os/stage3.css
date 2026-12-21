@@ -1,0 +1,443 @@
+/* ============================================================================
+   CYBERDECK WEB OS — Etapa 3: GitHub Explorer + Notícias RSS + Bloco de Notas / Zine
+   ============================================================================ */
+
+/* ================= GITHUB EXPLORER ================= */
+.gh-app {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.gh-auth-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border-strong);
+  flex-wrap: wrap;
+}
+
+.gh-auth-bar input {
+  padding: 6px 9px;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  color: var(--fg-body);
+  font: 12px var(--mono);
+  outline: none;
+  min-width: 150px;
+}
+
+.gh-auth-bar input:focus {
+  border-color: var(--accent);
+}
+
+.gh-auth-bar__pat {
+  flex: 1;
+  min-width: 180px;
+}
+
+.gh-session-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 12px;
+  background: var(--pqc-bg);
+  border-bottom: 1px solid var(--pqc-border);
+  font-size: 10.5px;
+  color: var(--accent);
+}
+
+.gh-body {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  min-height: 0;
+  height: 100%;
+}
+
+.gh-repos-pane {
+  border-right: 1px solid var(--border-strong);
+  background: var(--panel);
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gh-repo-btn {
+  width: 100%;
+  text-align: left;
+  padding: 8px 9px;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.gh-repo-btn:hover,
+.gh-repo-btn.is-active {
+  border-color: var(--accent);
+  background: var(--pqc-bg);
+}
+
+.gh-repo-btn strong {
+  font-size: 12px;
+  color: var(--fg);
+  word-break: break-word;
+}
+
+.gh-repo-btn small {
+  font-size: 10px;
+  color: var(--fg-soft);
+}
+
+.gh-explorer-pane {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.gh-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+  font-size: 11.5px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.gh-crumb {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.gh-crumb:hover {
+  text-decoration: underline;
+}
+
+.gh-content-area {
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gh-tree-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gh-entry-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  font: 12px var(--mono);
+  color: var(--fg-body);
+  text-align: left;
+}
+
+.gh-entry-btn:hover {
+  border-color: var(--accent);
+  color: var(--fg);
+}
+
+.gh-file-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  flex-wrap: wrap;
+}
+
+.gh-code-view {
+  margin: 0;
+  padding: 12px;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  color: var(--fg-body);
+  font: 11.5px/1.45 var(--mono);
+  overflow: auto;
+  white-space: pre;
+  max-height: 100%;
+}
+
+.gh-ascii-preview {
+  display: flex;
+  justify-content: center;
+  padding: 12px;
+  background: #070a07;
+  border: 1px solid var(--pqc-border);
+}
+
+/* ================= MONITOR DE NOTÍCIAS (RSS) ================= */
+.rss-app {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.rss-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border-strong);
+  flex-wrap: wrap;
+}
+
+.rss-tabs {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.rss-custom-form {
+  display: flex;
+  gap: 6px;
+  padding: 7px 12px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.rss-custom-form input {
+  flex: 1;
+  padding: 6px 9px;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  color: var(--fg-body);
+  font: 12px var(--mono);
+  outline: none;
+}
+
+.rss-feed-list {
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rss-card {
+  padding: 11px 13px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rss-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  color: var(--fg-soft);
+}
+
+.rss-card__title {
+  margin: 0;
+  font: 700 14px/1.25 var(--display);
+  color: var(--fg);
+}
+
+.rss-card__summary {
+  margin: 0;
+  font-size: 12px;
+  color: var(--fg-body);
+  line-height: 1.45;
+}
+
+.rss-card__actions {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+
+/* ================= BLOCO DE NOTAS / ZINE BBS ================= */
+.zine-app {
+  display: grid;
+  grid-template-columns: 205px 1fr;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.zine-sidebar {
+  border-right: 1px solid var(--border-strong);
+  background: var(--panel);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.zine-drafts {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.zine-draft-btn {
+  width: 100%;
+  text-align: left;
+  padding: 7px 8px;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.zine-draft-btn.is-active,
+.zine-draft-btn:hover {
+  border-color: var(--accent);
+  background: var(--pqc-bg);
+}
+
+.zine-draft-btn strong {
+  font-size: 11.5px;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zine-draft-btn small {
+  font-size: 9.5px;
+  color: var(--fg-soft);
+}
+
+.zine-main {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 0;
+}
+
+.zine-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border-strong);
+  flex-wrap: wrap;
+}
+
+.zine-toolbar input {
+  flex: 1;
+  min-width: 160px;
+  padding: 6px 9px;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  color: var(--fg);
+  font: 700 13px var(--mono);
+  outline: none;
+}
+
+.zine-editor-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 0;
+  height: 100%;
+}
+
+.zine-editor-split.is-edit-only {
+  grid-template-columns: 1fr;
+}
+
+.zine-editor-split.is-edit-only .zine-preview {
+  display: none;
+}
+
+.zine-editor-split.is-preview-only {
+  grid-template-columns: 1fr;
+}
+
+.zine-editor-split.is-preview-only .zine-textarea {
+  display: none;
+}
+
+.zine-textarea {
+  width: 100%;
+  height: 100%;
+  resize: none;
+  padding: 12px;
+  border: none;
+  border-right: 1px solid var(--border);
+  background: var(--input-bg);
+  color: var(--fg-body);
+  font: 12.5px/1.55 var(--mono);
+  outline: none;
+}
+
+.zine-preview {
+  padding: 12px 14px;
+  overflow-y: auto;
+  background: var(--panel);
+  color: var(--fg-body);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.zine-preview h1,
+.zine-preview h2,
+.zine-preview h3 {
+  font-family: var(--display);
+  color: var(--fg);
+  margin: 0.4em 0;
+  text-transform: uppercase;
+}
+
+.zine-preview blockquote {
+  margin: 8px 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--accent);
+  background: var(--input-bg);
+  color: var(--fg-soft);
+}
+
+.zine-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border-top: 1px solid var(--border-strong);
+  flex-wrap: wrap;
+}
+
+@media (max-width: 720px) {
+  .gh-body,
+  .zine-app,
+  .zine-editor-split {
+    grid-template-columns: 1fr;
+  }
+}
