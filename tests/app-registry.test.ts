@@ -3,9 +3,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createWebUiRuntime } from '../src/composition/runtime.js';
-import { AppRegistryProvider, validateAppUrl } from '../src/providers/apps/app-registry.js';
+import {
+  AppRegistryProvider,
+  analyzeEmbedCompatibility,
+  extractYouTubeEmbedUrl,
+  validateAppUrl,
+} from '../src/providers/apps/app-registry.js';
 
-describe('Cyberdeck OS AppRegistryProvider (Stage 1)', () => {
+describe('Cyberdeck OS AppRegistryProvider (Stage 1 + Popup/Embed Guard)', () => {
   const cleanups: Array<() => Promise<void>> = [];
 
   afterEach(async () => {
@@ -15,14 +20,26 @@ describe('Cyberdeck OS AppRegistryProvider (Stage 1)', () => {
     }
   });
 
-  it('validates app URLs and rejects unsafe schemes', () => {
-    expect(validateAppUrl('https://hir0-0.github.io/portfolio/').ok).toBe(true);
+  it('validates app URLs, rejects unsafe schemes, and detects X-Frame-Options sites like YouTube Music', () => {
+    expect(validateAppUrl('https://hir0-0.github.io/CifraChain-cryptFiles/').ok).toBe(true);
     expect(validateAppUrl('http://localhost:8080').ok).toBe(true);
     expect(validateAppUrl('javascript:alert(1)').ok).toBe(false);
     expect(validateAppUrl('not-a-url').ok).toBe(false);
+
+    const ytMusic = analyzeEmbedCompatibility('https://music.youtube.com/playlist?list=PL1234567890');
+    expect(ytMusic.iframeBlockedLikely).toBe(true);
+    expect(ytMusic.providerLabel).toBe('YouTube Music');
+    expect(ytMusic.suggestedEmbedUrl).toBe('https://www.youtube.com/embed/videoseries?list=PL1234567890');
+
+    expect(extractYouTubeEmbedUrl('https://music.youtube.com/watch?v=dQw4w9WgXcQ')).toBe(
+      'https://www.youtube.com/embed/dQw4w9WgXcQ',
+    );
+    expect(analyzeEmbedCompatibility('https://hir0-0.github.io/CifraChain-cryptFiles/').iframeBlockedLikely).toBe(
+      false,
+    );
   });
 
-  it('loads built-in portfolio apps from public/apps.json and installs/removes custom apps via REST API', async () => {
+  it('loads individual personal apps (excluding portfolio-home) and installs iframe/popup apps via REST API', async () => {
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cyberdeck-apps-'));
     cleanups.push(() => fs.rm(tmpDir, { recursive: true, force: true }));
 
@@ -37,38 +54,40 @@ describe('Cyberdeck OS AppRegistryProvider (Stage 1)', () => {
     const addr = await runtime.server.start();
     cleanups.push(() => runtime.server.stop());
 
-    // 1. Built-in apps include Comms + portfolio apps (CifraChain, Portfólio, etc.)
+    // 1. Built-in apps include individual tools (Comms, CifraChain, Munsell 3D...) but NOT portfolio-home
     const listRes = await fetch(`${addr.url}/api/apps`);
     const listJson = (await listRes.json()) as {
       ok: boolean;
-      apps: Array<{ id: string; name: string; kind: string; builtin: boolean }>;
+      apps: Array<{ id: string; name: string; kind: string; openMode?: string; builtin: boolean }>;
     };
     expect(listRes.status).toBe(200);
     expect(listJson.ok).toBe(true);
     expect(listJson.apps.some((a) => a.id === 'comms' && a.kind === 'native')).toBe(true);
     expect(listJson.apps.some((a) => a.id === 'cifrachain' && a.kind === 'iframe')).toBe(true);
-    expect(listJson.apps.some((a) => a.id === 'portfolio-home')).toBe(true);
+    expect(listJson.apps.some((a) => a.id === 'portfolio-home')).toBe(false);
 
-    // 2. Install custom web app ("+ Instalar App")
+    // 2. Install custom web app with popup openMode (e.g., YouTube Music)
     const installRes = await fetch(`${addr.url}/api/apps`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        name: 'SocialMedia Planner',
-        url: 'https://hir0-0.github.io/socialmedia-planner/',
-        icon: '📅',
-        category: 'SaaS',
-        accent: '#F2A03D',
+        name: 'YouTube Music',
+        url: 'https://music.youtube.com/',
+        icon: '♫',
+        category: 'Música',
+        accent: '#F25430',
+        openMode: 'popup',
       }),
     });
     const installJson = (await installRes.json()) as {
       ok: boolean;
-      app: { id: string; name: string; builtin: boolean };
+      app: { id: string; name: string; openMode: string; builtin: boolean };
       apps: Array<{ id: string }>;
     };
     expect(installRes.status).toBe(201);
     expect(installJson.ok).toBe(true);
-    expect(installJson.app.name).toBe('SocialMedia Planner');
+    expect(installJson.app.name).toBe('YouTube Music');
+    expect(installJson.app.openMode).toBe('popup');
     expect(installJson.app.builtin).toBe(false);
     expect(installJson.apps.some((a) => a.id === installJson.app.id)).toBe(true);
 
@@ -97,7 +116,7 @@ describe('Cyberdeck OS AppRegistryProvider (Stage 1)', () => {
     expect(wmJs.status).toBe(200);
   });
 
-  it('persists custom apps across AppRegistryProvider instances', async () => {
+  it('persists custom apps (including openMode) across AppRegistryProvider instances', async () => {
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cyberdeck-reg-'));
     cleanups.push(() => fs.rm(tmpDir, { recursive: true, force: true }));
 
@@ -109,11 +128,14 @@ describe('Cyberdeck OS AppRegistryProvider (Stage 1)', () => {
       name: 'Meu Lab',
       url: 'https://example.com',
       icon: '★',
+      openMode: 'popup',
     });
     expect(installed.ok).toBe(true);
 
     const regB = new AppRegistryProvider({ catalogPath, customStorePath });
     const all = await regB.listApps();
-    expect(all.some((a) => a.name === 'Meu Lab')).toBe(true);
+    const found = all.find((a) => a.name === 'Meu Lab');
+    expect(found).toBeDefined();
+    expect(found?.openMode).toBe('popup');
   });
 });

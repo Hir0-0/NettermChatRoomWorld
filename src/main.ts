@@ -35,11 +35,12 @@ async function main(): Promise<void> {
       const addr = await server.start();
       const snap = controller.getSnapshot();
       console.log('==============================================================================');
-      console.log('  ヒロ // HIRO — NETTERM CIFRACHAIN CHAT (WEB UI + TCP / P2P PQC)');
+      console.log('  ヒロ // HIRO — CYBERDECK WEB OS (COMMS TCP/P2P PQC + WI-FI BRIDGE)');
       console.log('==============================================================================');
-      console.log(`  Interface Web : ${addr.url}`);
+      console.log(`  Local (PC)    : ${addr.url}`);
+      console.log(`  Wi-Fi / LAN   : ${addr.lanUrl} (Bind ${addr.host}:${addr.port})`);
       console.log(`  Identidade    : ${snap.identity.fingerprint}`);
-      console.log('  Modos         : Servidor TCP, Cliente TCP e P2P Direto (Hamachi / LAN)');
+      console.log('  Modos         : Servidor TCP, Cliente TCP, P2P Hamachi e Wi-Fi PC <-> Celular');
       console.log('  Ctrl+C para encerrar.');
       console.log('==============================================================================');
 

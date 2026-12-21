@@ -43,11 +43,38 @@
     },
   ];
 
+  function getOrCreateClientId() {
+    try {
+      const existing = sessionStorage.getItem('cyberdeck_wifi_client_id');
+      if (existing) return existing;
+      const generated = `dev_${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-3)}`;
+      sessionStorage.setItem('cyberdeck_wifi_client_id', generated);
+      return generated;
+    } catch {
+      return `dev_${Math.random().toString(36).slice(2, 8)}`;
+    }
+  }
+
+  function detectDeviceType() {
+    const ua = navigator.userAgent || '';
+    if (window.innerWidth < 768 || /Android|iPhone|iPad|iPod|Mobile/i.test(ua)) {
+      return 'mobile';
+    }
+    return 'pc';
+  }
+
+  const MY_CLIENT_ID = getOrCreateClientId();
+  const MY_DEVICE_TYPE = detectDeviceType();
+
   const state = {
     snapshot: null,
+    localProfile: null, // per-browser distinct profile for PC <-> Mobile Wi-Fi chat
+    wifiPeers: [],
+    wifiFiles: [],
+    seenWifiMsgIds: new Set(),
     selectedConnMode: 'server',
     selectedProfileColor: 'green',
-    selectedProfileAvatar: 'ヒロ',
+    selectedProfileAvatar: MY_DEVICE_TYPE === 'mobile' ? '📱' : 'ヒロ',
     stickerDraft: null, // { fileName, dataB64, sticker }
     shortcuts: loadShortcuts(),
     eventSource: null,
@@ -100,6 +127,31 @@
     try {
       localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(profile));
     } catch {}
+  }
+
+  function getActiveDeviceProfile() {
+    if (state.localProfile && state.localProfile.nick) {
+      return state.localProfile;
+    }
+    if (MY_DEVICE_TYPE === 'mobile') {
+      return {
+        nick: `celular_${MY_CLIENT_ID.slice(-4)}`,
+        status: 'Online · Wi-Fi Mobile',
+        color: 'cyan',
+        badge: 'WIFI',
+        avatar: '📱',
+      };
+    }
+    if (state.snapshot?.profile) {
+      return state.snapshot.profile;
+    }
+    return {
+      nick: `pc_${MY_CLIENT_ID.slice(-4)}`,
+      status: 'Online · Cyberdeck PC',
+      color: 'green',
+      badge: 'PQC',
+      avatar: 'ヒロ',
+    };
   }
 
   function showToast(message, isError = false) {
@@ -201,17 +253,19 @@
       ? `${(connection.mode || '').toUpperCase()} · ${connection.displayEndpoint}`
       : 'DESCONECTADO';
 
-    $('hdr-avatar').textContent = profile.avatar || '◈';
-    $('hdr-nick').textContent = profile.nick;
-    $('hdr-badge').textContent = profile.badge || 'PQC';
-    $('hdr-badge').classList.toggle('is-hidden', !profile.badge);
+    const shownProfile = state.localProfile && state.localProfile.nick ? state.localProfile : profile;
+    $('hdr-avatar').textContent = shownProfile.avatar || '◈';
+    $('hdr-nick').textContent = shownProfile.nick;
+    $('hdr-badge').textContent = shownProfile.badge || 'PQC';
+    $('hdr-badge').classList.toggle('is-hidden', !shownProfile.badge);
 
     // Stage metadata bar
     $('meta-mode').textContent = modeDisplayLabel(connection.mode);
     $('meta-endpoint').textContent = connection.connected ? connection.displayEndpoint : '—';
     $('meta-fp').textContent = identity.fingerprint.slice(0, 24) + '...';
-    $('meta-users-count').textContent = String(users.length);
-    $('side-users-badge').textContent = String(users.length);
+    const totalOnline = Math.max(users.length, state.wifiPeers.length);
+    $('meta-users-count').textContent = String(totalOnline);
+    $('side-users-badge').textContent = String(totalOnline);
 
     // Legacy client warning
     elLegacyBanner.classList.toggle('is-hidden', !hasLegacyClients);
@@ -587,8 +641,8 @@
   }
 
   function syncProfileModalFromState() {
-    if (!state.snapshot) return;
-    const { profile, identity } = state.snapshot;
+    const profile = getActiveDeviceProfile();
+    const identity = state.snapshot?.identity || { fingerprint: '—', peerId: '—' };
     $('input-prof-nick').value = profile.nick;
     $('input-prof-badge').value = profile.badge || '';
     $('input-prof-status').value = profile.status || '';
@@ -648,10 +702,19 @@
       avatar: state.selectedProfileAvatar,
     };
     try {
-      const data = await apiPost('/api/profile', payload);
-      persistProfile(data.profile);
-      applySnapshot(data.snapshot);
-      showToast(`Perfil "${data.profile.nick}" salvo e sincronizado.`);
+      state.localProfile = { ...payload };
+      persistProfile(state.localProfile);
+      await syncWifiPresence();
+      // Keep host TCP controller profile synced when editing from PC
+      if (MY_DEVICE_TYPE === 'pc') {
+        const data = await apiPost('/api/profile', payload);
+        state.localProfile = { ...data.profile };
+        persistProfile(state.localProfile);
+        applySnapshot(data.snapshot);
+      } else if (state.snapshot) {
+        applySnapshot(state.snapshot);
+      }
+      showToast(`Perfil "${state.localProfile.nick}" salvo e sincronizado.`);
       closeAllModals();
     } catch (err) {
       showToast(err.message, true);
@@ -896,21 +959,38 @@
     if (!state.stickerDraft?.dataB64) return;
     const mode = $('select-sticker-mode').value;
     const width = Number.parseInt($('range-sticker-width').value, 10) || 42;
+    const prof = getActiveDeviceProfile();
     try {
-      await apiPost('/api/sticker/send', {
-        fileName: state.stickerDraft.fileName,
-        dataB64: state.stickerDraft.dataB64,
-        mode,
-        width,
-      });
+      if (state.snapshot?.connection?.connected && MY_DEVICE_TYPE === 'pc') {
+        await apiPost('/api/sticker/send', {
+          fileName: state.stickerDraft.fileName,
+          dataB64: state.stickerDraft.dataB64,
+          mode,
+          width,
+        });
+        showToast('Figurinha ASCII colorida enviada via E2EE.');
+      } else {
+        await apiPost('/api/wifi/sticker', {
+          clientId: MY_CLIENT_ID,
+          senderNick: prof.nick,
+          senderAvatar: prof.avatar,
+          senderColor: prof.color,
+          senderBadge: prof.badge,
+          deviceType: MY_DEVICE_TYPE,
+          fileName: state.stickerDraft.fileName,
+          dataB64: state.stickerDraft.dataB64,
+          mode,
+          width,
+        });
+        showToast('Figurinha ASCII colorida enviada na rede Wi-Fi.');
+      }
       closeAllModals();
-      showToast('Figurinha ASCII colorida enviada via E2EE.');
     } catch (err) {
       showToast(err.message, true);
     }
   });
 
-  // ================= ENCRYPTED FILE UPLOAD =================
+  // ================= ENCRYPTED & WI-FI FILE UPLOAD (PC <-> CELULAR) =================
   function fileToBase64(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -924,14 +1004,148 @@
     });
   }
 
+  function formatBytes(bytes) {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function appendWifiFileMessage(fileInfo) {
+    hideWelcomeIfNeeded();
+    const isSelf = fileInfo.senderClientId === MY_CLIENT_ID;
+    const row = document.createElement('div');
+    row.className = `msg-row${isSelf ? ' msg-row--self' : ''}`;
+
+    const card = document.createElement('article');
+    card.className = 'msg-card msg-card--wifi-file';
+
+    const head = document.createElement('div');
+    head.className = 'msg-card__head';
+    const av = document.createElement('span');
+    av.className = 'msg-avatar';
+    av.textContent = fileInfo.deviceType === 'mobile' ? '📱' : '💻';
+    const nick = document.createElement('span');
+    nick.className = 'msg-nick nick-cyan';
+    nick.textContent = fileInfo.senderNick;
+    const tag = document.createElement('span');
+    tag.className = 'msg-lock';
+    tag.textContent = 'ARQUIVO WI-FI';
+    const time = document.createElement('span');
+    time.className = 'msg-time mono';
+    time.textContent = formatTime(fileInfo.uploadedAt);
+    head.append(av, nick, tag, time);
+
+    const body = document.createElement('div');
+    body.className = 'wifi-file-msg-body';
+
+    const meta = document.createElement('div');
+    meta.className = 'wifi-file-msg-meta';
+    const nameEl = document.createElement('strong');
+    nameEl.textContent = fileInfo.fileName;
+    const infoEl = document.createElement('small');
+    infoEl.className = 'mono';
+    infoEl.textContent = `${formatBytes(fileInfo.sizeBytes)} · SHA-256: ${String(fileInfo.sha256 || '').slice(0, 14)}...`;
+    meta.append(nameEl, infoEl);
+
+    const dlBtn = document.createElement('a');
+    dlBtn.className = 'btn btn--primary btn--sm';
+    dlBtn.href = fileInfo.downloadUrl;
+    dlBtn.setAttribute('download', fileInfo.fileName);
+    dlBtn.textContent = '⇩ Baixar Agora';
+
+    body.append(meta, dlBtn);
+    card.append(head, body);
+    row.appendChild(card);
+    elFeed.appendChild(row);
+    scrollToBottom();
+  }
+
+  function renderWifiFilesPanel(files) {
+    state.wifiFiles = Array.isArray(files) ? files : [];
+    const badge = $('side-wifi-files-badge');
+    if (badge) badge.textContent = String(state.wifiFiles.length);
+
+    const list = $('wifi-files-list');
+    if (!list) return;
+    list.innerHTML = '';
+
+    if (state.wifiFiles.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'wifi-files-empty mono';
+      empty.textContent = 'Nenhum arquivo compartilhado na rede Wi-Fi ainda. Clique em "⇧ Enviar Arquivo" acima para transferir entre PC e Celular.';
+      list.appendChild(empty);
+      return;
+    }
+
+    for (const f of state.wifiFiles) {
+      const row = document.createElement('div');
+      row.className = 'wifi-file-row';
+
+      const info = document.createElement('div');
+      info.className = 'wifi-file-row__info';
+      const title = document.createElement('strong');
+      title.textContent = f.fileName;
+      const sub = document.createElement('small');
+      sub.className = 'mono';
+      sub.textContent = `${f.deviceType === 'mobile' ? '📱' : '💻'} ${f.senderNick} · ${formatBytes(f.sizeBytes)} · ${formatTime(f.uploadedAt)}`;
+      info.append(title, sub);
+
+      const actions = document.createElement('div');
+      actions.className = 'wifi-file-row__actions';
+
+      const dl = document.createElement('a');
+      dl.className = 'btn btn--primary btn--sm';
+      dl.href = f.downloadUrl;
+      dl.setAttribute('download', f.fileName);
+      dl.textContent = '⇩ Baixar';
+
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'btn btn--danger btn--sm';
+      del.textContent = '×';
+      del.title = 'Remover da lista Wi-Fi';
+      del.addEventListener('click', async () => {
+        try {
+          const res = await fetch(`/api/wifi/files/${encodeURIComponent(f.id)}`, { method: 'DELETE' });
+          const data = await res.json();
+          if (res.ok && data.ok) {
+            renderWifiFilesPanel(data.files);
+          }
+        } catch {}
+      });
+
+      actions.append(dl, del);
+      row.append(info, actions);
+      list.appendChild(row);
+    }
+  }
+
   async function sendEncryptedFile(file) {
+    const prof = getActiveDeviceProfile();
     try {
       const dataB64 = await fileToBase64(file);
-      await apiPost('/api/file/send', {
+
+      // Always share on local Wi-Fi Bridge so PC <-> Celular can download immediately
+      const wifiRes = await apiPost('/api/wifi/files', {
         fileName: file.name,
+        mimeType: file.type || 'application/octet-stream',
         dataB64,
+        senderNick: prof.nick,
+        senderClientId: MY_CLIENT_ID,
+        deviceType: MY_DEVICE_TYPE,
       });
-      showToast(`Arquivo "${file.name}" enviado (E2EE + SHA-256).`);
+      if (wifiRes.files) renderWifiFilesPanel(wifiRes.files);
+
+      // Also transmit over active TCP / P2P E2EE session when connected
+      if (state.snapshot?.connection?.connected) {
+        await apiPost('/api/file/send', {
+          fileName: file.name,
+          dataB64,
+        });
+        showToast(`Arquivo "${file.name}" enviado (E2EE TCP + Wi-Fi Download).`);
+      } else {
+        showToast(`Arquivo "${file.name}" disponível para download imediato no Wi-Fi.`);
+      }
     } catch (err) {
       showToast(err.message, true);
     }
@@ -942,6 +1156,8 @@
     ev.target.value = '';
     if (file) void sendEncryptedFile(file);
   });
+
+  $('btn-wifi-upload-pick')?.addEventListener('click', () => elHiddenFile.click());
 
   // ================= DRAG & DROP + CTRL+V PASTE =================
   let dragDepth = 0;
@@ -990,7 +1206,27 @@
     }
   });
 
-  // ================= COMPOSER (CHAT + TERMINAL COMMANDS) =================
+  // ================= WI-FI PRESENCE SYNC =================
+  async function syncWifiPresence() {
+    const prof = getActiveDeviceProfile();
+    try {
+      const res = await apiPost('/api/wifi/presence', {
+        clientId: MY_CLIENT_ID,
+        nick: prof.nick,
+        avatar: prof.avatar,
+        color: prof.color,
+        badge: prof.badge,
+        deviceType: MY_DEVICE_TYPE,
+      });
+      if (res.peers) {
+        state.wifiPeers = res.peers;
+        window.CyberdeckOS?.bus?.emit('wifi:peers', res.peers);
+        if (state.snapshot) applySnapshot(state.snapshot);
+      }
+    } catch {}
+  }
+
+  // ================= COMPOSER (CHAT + WI-FI BRIDGE + TERMINAL COMMANDS) =================
   elComposerForm.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const raw = elComposerInput.value.trim();
@@ -1002,9 +1238,49 @@
       return;
     }
 
+    // Handle /nick locally on mobile/secondary devices too so each device keeps its own nick
+    if (raw.startsWith('/nick ') && MY_DEVICE_TYPE === 'mobile') {
+      const nextNick = raw.slice(6).trim().slice(0, 20);
+      if (nextNick) {
+        const cur = getActiveDeviceProfile();
+        state.localProfile = { ...cur, nick: nextNick };
+        persistProfile(state.localProfile);
+        await syncWifiPresence();
+        if (state.snapshot) applySnapshot(state.snapshot);
+        appendSystemMessage('info', `[*] Apelido deste dispositivo atualizado para ${nextNick}.`, new Date().toISOString());
+        return;
+      }
+    }
+
+    const isSlashCmd = raw.startsWith('/');
+    const tcpConnected = Boolean(state.snapshot?.connection?.connected);
+    const prof = getActiveDeviceProfile();
+    const sameAsHostTcpNick =
+      tcpConnected && state.snapshot?.profile?.nick === prof.nick && MY_DEVICE_TYPE === 'pc';
+
     try {
-      const res = await apiPost('/api/command', { input: raw });
-      if (res.snapshot) applySnapshot(res.snapshot);
+      if (isSlashCmd || sameAsHostTcpNick) {
+        const res = await apiPost('/api/command', { input: raw });
+        if (res.snapshot) {
+          if (isSlashCmd && MY_DEVICE_TYPE === 'pc') {
+            state.localProfile = { ...res.snapshot.profile };
+            persistProfile(state.localProfile);
+            void syncWifiPresence();
+          }
+          applySnapshot(res.snapshot);
+        }
+      } else {
+        // Direct real-time Wi-Fi multi-device chat (PC <-> Celular with distinct nicknames)
+        await apiPost('/api/wifi/chat', {
+          clientId: MY_CLIENT_ID,
+          senderNick: prof.nick,
+          senderAvatar: prof.avatar,
+          senderColor: prof.color,
+          senderBadge: prof.badge,
+          deviceType: MY_DEVICE_TYPE,
+          body: raw,
+        });
+      }
     } catch (err) {
       showToast(err.message, true);
     }
@@ -1059,8 +1335,25 @@
   });
 
   // ================= SSE STREAM INITIALIZATION =================
+  function renderWifiChatMessage(msg) {
+    if (!msg || (msg.id && state.seenWifiMsgIds.has(msg.id))) return;
+    if (msg.id) state.seenWifiMsgIds.add(msg.id);
+    appendChatMessage({
+      isSelf: msg.clientId === MY_CLIENT_ID,
+      scope: 'public',
+      senderNick: msg.senderNick,
+      senderAvatar: msg.senderAvatar,
+      senderColor: msg.senderColor,
+      senderBadge: msg.senderBadge || (msg.deviceType === 'mobile' ? 'CEL' : 'PC'),
+      encrypted: true,
+      e2eeTag: msg.deviceType === 'mobile' ? 'WI-FI 📱' : 'WI-FI 💻',
+      body: msg.body,
+      timestamp: msg.timestamp,
+    });
+  }
+
   function connectEventStream() {
-    const es = new EventSource('/api/events');
+    const es = new EventSource(`/api/events?clientId=${encodeURIComponent(MY_CLIENT_ID)}`);
     state.eventSource = es;
 
     es.onmessage = (msgEv) => {
@@ -1069,6 +1362,40 @@
         switch (ev.type) {
           case 'state_snapshot':
             applySnapshot(ev.snapshot);
+            break;
+          case 'wifi_state':
+            state.wifiPeers = Array.isArray(ev.peers) ? ev.peers : [];
+            window.CyberdeckOS?.bus?.emit('wifi:peers', state.wifiPeers);
+            renderWifiFilesPanel(ev.files || []);
+            if (Array.isArray(ev.messages)) {
+              for (const m of ev.messages) renderWifiChatMessage(m);
+            }
+            if (state.snapshot) applySnapshot(state.snapshot);
+            break;
+          case 'wifi_peers':
+            state.wifiPeers = Array.isArray(ev.peers) ? ev.peers : [];
+            window.CyberdeckOS?.bus?.emit('wifi:peers', state.wifiPeers);
+            if (state.snapshot) applySnapshot(state.snapshot);
+            break;
+          case 'wifi_chat':
+            if (ev.peers) {
+              state.wifiPeers = ev.peers;
+              window.CyberdeckOS?.bus?.emit('wifi:peers', ev.peers);
+            }
+            renderWifiChatMessage(ev.message);
+            break;
+          case 'wifi_sticker':
+            appendAsciiSticker({
+              ...ev,
+              isSelf: ev.clientId === MY_CLIENT_ID,
+            });
+            break;
+          case 'wifi_file':
+            if (ev.files) renderWifiFilesPanel(ev.files);
+            if (ev.file) appendWifiFileMessage(ev.file);
+            break;
+          case 'wifi_files_updated':
+            renderWifiFilesPanel(ev.files || []);
             break;
           case 'chat':
             appendChatMessage(ev);
@@ -1111,25 +1438,52 @@
     selectConnectionMode('server');
     renderSavedShortcuts();
 
+    // Restore per-device profile first so mobile & PC keep distinct nicknames
+    const storedProfile = loadStoredProfile();
+    if (storedProfile && storedProfile.nick) {
+      state.localProfile = { ...storedProfile };
+    } else if (MY_DEVICE_TYPE === 'mobile') {
+      state.localProfile = getActiveDeviceProfile();
+    }
+
     // Hydrate initial PQC fingerprint & state immediately
     try {
       const res = await fetch('/api/state');
       const data = await res.json();
       if (data?.ok && data.snapshot) {
+        if (!state.localProfile && MY_DEVICE_TYPE === 'pc') {
+          state.localProfile = { ...data.snapshot.profile };
+        }
         applySnapshot(data.snapshot);
       }
     } catch {}
 
     connectEventStream();
 
-    // Restore saved user profile preferences automatically if present
-    const storedProfile = loadStoredProfile();
-    if (storedProfile && storedProfile.nick) {
+    if (storedProfile && storedProfile.nick && MY_DEVICE_TYPE === 'pc') {
       try {
         const res = await apiPost('/api/profile', storedProfile);
+        state.localProfile = { ...res.profile };
         applySnapshot(res.snapshot);
       } catch {}
     }
+
+    // Register presence on Wi-Fi Bridge & keep alive
+    await syncWifiPresence();
+    setInterval(() => void syncWifiPresence(), 20000);
+
+    window.CyberdeckOS?.bus?.on('wifi:request-peers', () => {
+      window.CyberdeckOS?.bus?.emit('wifi:peers', state.wifiPeers);
+    });
+    window.CyberdeckOS?.bus?.on('wifi:refresh-files', async () => {
+      try {
+        const res = await fetch('/api/wifi/files');
+        const data = await res.json();
+        if (data?.ok && Array.isArray(data.files)) {
+          renderWifiFilesPanel(data.files);
+        }
+      } catch {}
+    });
   }
 
   void bootstrap();

@@ -208,7 +208,32 @@
       return win;
     },
 
+    openPopupApp(app) {
+      const targetUrl = app?.url || '';
+      if (!targetUrl) return null;
+      const w = Math.min(app.defaultWidth || 1040, window.screen.availWidth - 60);
+      const h = Math.min(app.defaultHeight || 680, window.screen.availHeight - 80);
+      const left = Math.max(0, Math.round((window.screen.availWidth - w) / 2));
+      const top = Math.max(0, Math.round((window.screen.availHeight - h) / 2));
+      const winName = `cyberdeck_popup_${String(app.id || 'app').replace(/[^a-zA-Z0-9_]/g, '_')}`;
+      const features = `popup=yes,width=${w},height=${h},left=${left},top=${top},resizable=yes,scrollbars=yes`;
+      const popup = window.open(targetUrl, winName, features);
+      if (popup) {
+        popup.focus();
+      }
+      return popup;
+    },
+
+    analyzeEmbedUrl(rawUrl) {
+      return analyzeEmbedUrl(rawUrl);
+    },
+
     openIframeApp(app, callbacks) {
+      if (app.openMode === 'popup') {
+        const opened = wm.openPopupApp(app);
+        if (opened) return null;
+      }
+
       if (windows.has(app.id)) {
         const existing = windows.get(app.id);
         existing.open = true;
@@ -236,6 +261,11 @@
       el.style.setProperty('--win-accent', app.accent || '#05AFF2');
 
       const safeUrl = app.url || 'about:blank';
+      const compat = analyzeEmbedUrl(safeUrl);
+      const initialFrameSrc = compat.iframeBlockedLikely
+        ? (compat.suggestedEmbedUrl || 'about:blank')
+        : safeUrl;
+
       el.innerHTML = `
         <div class="os-win__titlebar">
           <div class="os-win__title-group">
@@ -252,13 +282,42 @@
         <div class="os-iframe-bar">
           <div class="os-iframe-bar__actions">
             <button type="button" class="os-mini-btn" data-iframe-reload title="Recarregar aplicativo">↻ Recarregar</button>
-            <a class="os-mini-btn os-mini-btn--accent" href="${escapeAttr(safeUrl)}" target="_blank" rel="noopener noreferrer" title="Abrir em nova aba do navegador">↗ Nova Aba</a>
+            <button type="button" class="os-mini-btn os-mini-btn--accent" data-iframe-popup title="Abrir em janela popup independente">❐ Popup</button>
+            <a class="os-mini-btn" href="${escapeAttr(safeUrl)}" target="_blank" rel="noopener noreferrer" title="Abrir em nova aba do navegador">↗ Nova Aba</a>
             ${!app.builtin ? '<button type="button" class="os-mini-btn os-mini-btn--danger" data-iframe-uninstall title="Remover app personalizado do desktop">× Desinstalar</button>' : ''}
           </div>
           <span class="os-iframe-bar__url mono" title="${escapeAttr(safeUrl)}">${escapeHtml(safeUrl)}</span>
         </div>
         <div class="os-win__body os-win__body--iframe">
-          <iframe class="os-iframe" src="${escapeAttr(safeUrl)}" title="${escapeAttr(app.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
+          <iframe class="os-iframe" src="${escapeAttr(initialFrameSrc)}" title="${escapeAttr(app.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allow="autoplay; encrypted-media; picture-in-picture; clipboard-read; clipboard-write; fullscreen"></iframe>
+          ${
+            compat.iframeBlockedLikely
+              ? `<div class="os-iframe-blocked${compat.suggestedEmbedUrl ? ' is-compact' : ''}" data-blocked-notice>
+                  <div class="os-iframe-blocked__card">
+                    <span class="hiro-kicker prompt mono">aviso // x-frame-options</span>
+                    <h3>${escapeHtml(compat.providerLabel || 'Este site')} bloqueia iframe direto</h3>
+                    <p>${escapeHtml(compat.reason || 'O servidor de destino impede exibição dentro de iframes por política de segurança (X-Frame-Options / CSP).')}</p>
+                    <div class="os-iframe-blocked__actions">
+                      <button type="button" class="btn btn--primary btn--sm" data-blocked-popup>❐ Abrir como Janela Popup</button>
+                      ${
+                        compat.suggestedEmbedUrl
+                          ? `<button type="button" class="btn btn--pqc btn--sm" data-blocked-embed="${escapeAttr(compat.suggestedEmbedUrl)}">▶ Usar Embed do YouTube</button>`
+                          : ''
+                      }
+                      <button type="button" class="btn btn--sm" data-blocked-force>Tentar iframe mesmo assim</button>
+                    </div>
+                    ${
+                      compat.isYouTubeFamily
+                        ? `<div class="os-iframe-blocked__yt">
+                            <input type="text" class="os-blocked-yt-input" placeholder="Cole uma URL de playlist ou vídeo do YouTube/YT Music para tocar aqui..." />
+                            <button type="button" class="btn btn--sm btn--pqc" data-blocked-yt-apply>▶ Carregar Playlist</button>
+                          </div>`
+                        : ''
+                    }
+                  </div>
+                </div>`
+              : ''
+          }
           <div class="os-iframe-shield" aria-hidden="true"></div>
         </div>
         ${createResizeHandlesHtml()}
@@ -267,9 +326,54 @@
       layer.appendChild(el);
 
       const iframe = el.querySelector('iframe');
+      const blockedNotice = el.querySelector('[data-blocked-notice]');
+      const urlDisplay = el.querySelector('.os-iframe-bar__url');
+      let currentSrc = initialFrameSrc;
+
       el.querySelector('[data-iframe-reload]')?.addEventListener('click', () => {
         if (iframe) {
+          iframe.src = currentSrc === 'about:blank' ? safeUrl : currentSrc;
+        }
+      });
+
+      el.querySelector('[data-iframe-popup]')?.addEventListener('click', () => {
+        wm.openPopupApp(app);
+      });
+
+      el.querySelector('[data-blocked-popup]')?.addEventListener('click', () => {
+        wm.openPopupApp(app);
+      });
+
+      el.querySelector('[data-blocked-embed]')?.addEventListener('click', (ev) => {
+        const embedUrl = ev.currentTarget.getAttribute('data-blocked-embed');
+        if (embedUrl && iframe) {
+          currentSrc = embedUrl;
+          iframe.src = embedUrl;
+          if (urlDisplay) urlDisplay.textContent = embedUrl;
+          blockedNotice?.classList.add('is-hidden');
+        }
+      });
+
+      el.querySelector('[data-blocked-force]')?.addEventListener('click', () => {
+        if (iframe) {
+          currentSrc = safeUrl;
           iframe.src = safeUrl;
+        }
+        blockedNotice?.classList.add('is-hidden');
+      });
+
+      el.querySelector('[data-blocked-yt-apply]')?.addEventListener('click', () => {
+        const input = el.querySelector('.os-blocked-yt-input');
+        const val = input?.value?.trim() || '';
+        const info = analyzeEmbedUrl(val);
+        if (info.suggestedEmbedUrl && iframe) {
+          currentSrc = info.suggestedEmbedUrl;
+          iframe.src = info.suggestedEmbedUrl;
+          if (urlDisplay) urlDisplay.textContent = info.suggestedEmbedUrl;
+          blockedNotice?.classList.add('is-hidden');
+        } else if (input) {
+          input.placeholder = 'Informe um link com ?list=... ou ?v=... do YouTube!';
+          input.value = '';
         }
       });
 
@@ -497,6 +601,74 @@
         }));
     },
   };
+
+  function analyzeEmbedUrl(rawUrl) {
+    const blockedHosts = [
+      { host: 'music.youtube.com', label: 'YouTube Music', yt: true },
+      { host: 'youtube.com', label: 'YouTube', yt: true },
+      { host: 'www.youtube.com', label: 'YouTube', yt: true },
+      { host: 'm.youtube.com', label: 'YouTube', yt: true },
+      { host: 'youtu.be', label: 'YouTube', yt: true },
+      { host: 'open.spotify.com', label: 'Spotify', yt: false },
+      { host: 'github.com', label: 'GitHub', yt: false },
+      { host: 'discord.com', label: 'Discord', yt: false },
+      { host: 'web.whatsapp.com', label: 'WhatsApp Web', yt: false },
+      { host: 'x.com', label: 'X / Twitter', yt: false },
+      { host: 'twitter.com', label: 'Twitter', yt: false },
+      { host: 'instagram.com', label: 'Instagram', yt: false },
+      { host: 'mail.google.com', label: 'Gmail', yt: false },
+      { host: 'notion.so', label: 'Notion', yt: false },
+      { host: 'chatgpt.com', label: 'ChatGPT', yt: false },
+    ];
+    try {
+      const parsed = new URL(rawUrl);
+      const host = parsed.hostname.toLowerCase();
+      if (
+        (host === 'www.youtube.com' || host === 'youtube.com' || host === 'www.youtube-nocookie.com') &&
+        parsed.pathname.startsWith('/embed/')
+      ) {
+        return { iframeBlockedLikely: false, isYouTubeFamily: true, providerLabel: 'YouTube Embed' };
+      }
+      if (host === 'open.spotify.com' && parsed.pathname.startsWith('/embed/')) {
+        return { iframeBlockedLikely: false, isYouTubeFamily: false, providerLabel: 'Spotify Embed' };
+      }
+
+      let suggestedEmbedUrl = '';
+      const isYt =
+        host === 'music.youtube.com' ||
+        host === 'youtube.com' ||
+        host === 'www.youtube.com' ||
+        host === 'm.youtube.com' ||
+        host === 'youtu.be';
+      if (isYt) {
+        const listId = parsed.searchParams.get('list');
+        const videoId =
+          host === 'youtu.be'
+            ? parsed.pathname.replace(/^\/+/, '').split('/')[0]
+            : parsed.searchParams.get('v');
+        if (videoId && /^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) {
+          const suffix = listId && /^[a-zA-Z0-9_-]{6,64}$/.test(listId) ? `?list=${encodeURIComponent(listId)}` : '';
+          suggestedEmbedUrl = `https://www.youtube.com/embed/${encodeURIComponent(videoId)}${suffix}`;
+        } else if (listId && /^[a-zA-Z0-9_-]{6,64}$/.test(listId)) {
+          suggestedEmbedUrl = `https://www.youtube.com/embed/videoseries?list=${encodeURIComponent(listId)}`;
+        }
+      }
+
+      const match = blockedHosts.find((h) => host === h.host || host.endsWith(`.${h.host}`));
+      if (match) {
+        return {
+          iframeBlockedLikely: true,
+          isYouTubeFamily: match.yt,
+          providerLabel: match.label,
+          reason: `${match.label} envia cabeçalho X-Frame-Options/CSP que bloqueia abertura direta em iframe.`,
+          suggestedEmbedUrl: suggestedEmbedUrl || undefined,
+        };
+      }
+      return { iframeBlockedLikely: false, isYouTubeFamily: isYt };
+    } catch {
+      return { iframeBlockedLikely: false, isYouTubeFamily: false };
+    }
+  }
 
   function escapeHtml(str) {
     return String(str)

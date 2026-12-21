@@ -664,7 +664,338 @@ body.os-is-interacting .os-iframe-shield {
   font-size: 12px;
 }
 
-/* Responsivo: telas menores maximizam janela automaticamente */
+/* ================= AVISO DE IFRAME BLOQUEADO (X-FRAME-OPTIONS / YT MUSIC) ================= */
+.os-iframe-blocked {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(10, 13, 10, 0.92);
+  backdrop-filter: blur(4px);
+}
+
+.os-iframe-blocked.is-compact {
+  inset: auto 12px 12px 12px;
+  padding: 0;
+  background: transparent;
+  backdrop-filter: none;
+  pointer-events: none;
+}
+
+.os-iframe-blocked__card {
+  pointer-events: auto;
+  max-width: 520px;
+  width: 100%;
+  padding: 18px 20px;
+  background: var(--panel);
+  border: 2px solid var(--warn);
+  box-shadow: 5px 5px 0 var(--warn);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.os-iframe-blocked__card h3 {
+  margin: 0;
+  font: 800 16px var(--display);
+  text-transform: uppercase;
+  color: var(--fg);
+}
+
+.os-iframe-blocked__card p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--fg-body);
+}
+
+.os-iframe-blocked__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.os-iframe-blocked__yt {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.os-blocked-yt-input {
+  flex: 1;
+  padding: 6px 9px;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  color: var(--fg-body);
+  font: 11.5px var(--mono);
+  outline: none;
+}
+
+.embed-compat-hint {
+  padding: 10px 12px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn);
+  font-size: 11.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.embed-compat-hint__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ================= BOTÃO WI-FI TASKBAR & MODAL QR CODE ================= */
+.tb-pill--wifi {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--pqc-bg);
+}
+
+.tb-pill--wifi:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.wifi-modal-grid {
+  display: grid;
+  grid-template-columns: 230px 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.wifi-qr-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  background: var(--input-bg);
+  border: 2px solid var(--accent);
+  box-shadow: 4px 4px 0 var(--accent);
+}
+
+.wifi-qr-box {
+  width: 200px;
+  height: 200px;
+  background: #F2E8D5;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+}
+
+.wifi-qr-box svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.wifi-qr-caption {
+  margin: 0;
+  font-size: 10.5px;
+  text-align: center;
+  color: var(--fg-soft);
+}
+
+.wifi-info-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.wifi-url-row {
+  display: flex;
+  gap: 6px;
+}
+
+.wifi-url-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.wifi-devices-box {
+  padding: 10px 12px;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wifi-devices-box__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.wifi-peers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.wifi-peer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+
+.wifi-peer-row__id {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wifi-peer-empty {
+  font-size: 11px;
+  color: var(--fg-soft);
+}
+
+.wifi-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ================= PAINEL ARQUIVOS WI-FI & CARDS NO FEED ================= */
+.os-mobile-files-panel {
+  position: fixed;
+  top: 24px;
+  right: 24px;
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100vh - 96px);
+  z-index: 650;
+  background: var(--panel);
+  border: 2px solid var(--accent);
+  box-shadow: 6px 6px 0 var(--accent);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wifi-files-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.wifi-files-panel__head h2 {
+  margin: 2px 0 0;
+  font: 800 16px var(--display);
+  text-transform: uppercase;
+  color: var(--fg);
+}
+
+.wifi-files-panel__head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wifi-files-panel__hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--fg-soft);
+}
+
+.wifi-files-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 120px;
+}
+
+.wifi-files-empty {
+  padding: 16px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--fg-soft);
+  border: 1px dashed var(--border-strong);
+}
+
+.wifi-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+}
+
+.wifi-file-row__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.wifi-file-row__info strong {
+  font-size: 12.5px;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wifi-file-row__info small {
+  font-size: 10px;
+  color: var(--fg-soft);
+}
+
+.wifi-file-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.msg-card--wifi-file {
+  border-color: var(--accent) !important;
+}
+
+.wifi-file-msg-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.wifi-file-msg-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.wifi-file-msg-meta small {
+  font-size: 10px;
+  color: var(--fg-soft);
+}
+
+/* ================= NAVEGAÇÃO MOBILE AUTOMÁTICA (< 768px) ================= */
+.os-mobile-nav {
+  display: none;
+}
+
 @media (max-width: 820px) {
   .os-win {
     min-width: 300px;
@@ -673,3 +1004,139 @@ body.os-is-interacting .os-iframe-shield {
     display: none;
   }
 }
+
+@media (max-width: 767px) {
+  .os-taskbar {
+    display: none !important;
+  }
+
+  .os-mobile-nav {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 56px;
+    z-index: 700;
+    background: var(--panel);
+    border-top: 2px solid var(--accent-2);
+  }
+
+  .mob-nav-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border: none;
+    border-right: 1px solid var(--border);
+    background: transparent;
+    color: var(--fg-soft);
+    font: 700 15px var(--mono);
+  }
+
+  .mob-nav-btn small {
+    font: 700 9.5px var(--display);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .mob-nav-btn.is-active {
+    background: var(--pqc-bg);
+    color: var(--accent);
+    box-shadow: inset 0 3px 0 var(--accent);
+  }
+
+  .os-wallpaper {
+    inset: 0 0 56px 0;
+  }
+
+  .os-windows-layer {
+    inset: 0 0 56px 0;
+  }
+
+  /* Em telas mobile (<768px), janelas abertas ocupam 100% sem precisar arrastar */
+  .os-win {
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    border: none;
+    box-shadow: none;
+  }
+
+  .os-win__resize,
+  .os-win__controls [data-win-action="max"],
+  .os-win__controls [data-win-action="min"] {
+    display: none !important;
+  }
+
+  /* Grade de ícones de apps aparece em tela cheia quando a aba Apps está ativa */
+  .os-desktop-icons {
+    display: none;
+    position: fixed;
+    inset: 0 0 56px 0;
+    z-index: 30;
+    padding: 14px;
+    background: var(--bg);
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: auto;
+    gap: 10px;
+    overflow-y: auto;
+    pointer-events: auto;
+  }
+
+  body.os-mobile-show-apps .os-desktop-icons {
+    display: grid;
+  }
+
+  .os-desktop-icons .desktop-icon {
+    width: 100%;
+    height: 92px;
+  }
+
+  /* Painel de Arquivos Wi-Fi em tela cheia acima da barra mobile */
+  .os-mobile-files-panel {
+    inset: 0 0 56px 0;
+    width: 100%;
+    max-height: none;
+    border: none;
+    box-shadow: none;
+  }
+
+  /* Comms otimizado para smartphone */
+  .os-win__body .workspace {
+    grid-template-columns: 1fr !important;
+  }
+
+  .os-win__body .action-sidebar {
+    display: none !important;
+  }
+
+  .os-win__body .site-header {
+    padding: 6px 10px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .os-win__body .stage-meta {
+    display: none !important;
+  }
+
+  .os-win__body .composer {
+    padding: 8px 10px;
+  }
+
+  .wifi-modal-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .toast-stack {
+    bottom: 66px;
+  }
+}
+

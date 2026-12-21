@@ -285,11 +285,18 @@
   background: #090d0a;
 }
 
+.ecosim-topbar__right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
 .ecosim-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   padding: 7px 12px;
   background: var(--panel);
   border-top: 1px solid var(--border-strong);
@@ -298,10 +305,30 @@
   flex-wrap: wrap;
 }
 
+.ecosim-chart-block {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ecosim-pop-chart {
+  border: 1px solid var(--border-strong);
+  background: #070a07;
+  display: block;
+}
+
+.ecosim-pop-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10px;
+  line-height: 1.2;
+}
+
 .ecosim-footer__actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-wrap: wrap;
 }
 
@@ -312,4 +339,9 @@
   .weather-hero {
     grid-template-columns: 1fr;
   }
+  .ecosim-pop-chart {
+    width: 120px;
+    height: 30px;
+  }
 }
+

@@ -9,12 +9,22 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { domainError, err, ok, type DomainError, type Result } from '../../domain/result.js';
 
+export type AppOpenMode = 'iframe' | 'popup';
+
+export interface EmbedCompatibilityInfo {
+  readonly iframeBlockedLikely: boolean;
+  readonly reason?: string;
+  readonly suggestedEmbedUrl?: string;
+  readonly providerLabel?: string;
+}
+
 export interface CyberdeckAppEntry {
   readonly id: string;
   readonly name: string;
   readonly shortName: string;
   readonly icon: string;
   readonly kind: 'native' | 'iframe';
+  readonly openMode?: AppOpenMode;
   readonly url?: string;
   readonly category: string;
   readonly accent: string;
@@ -31,9 +41,98 @@ export interface InstallAppRequest {
   readonly category?: string;
   readonly accent?: string;
   readonly description?: string;
+  readonly openMode?: AppOpenMode;
 }
 
 const VALID_HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+const IFRAME_BLOCKED_HOSTS: ReadonlyArray<{ host: string; label: string }> = [
+  { host: 'music.youtube.com', label: 'YouTube Music' },
+  { host: 'youtube.com', label: 'YouTube' },
+  { host: 'www.youtube.com', label: 'YouTube' },
+  { host: 'youtu.be', label: 'YouTube' },
+  { host: 'open.spotify.com', label: 'Spotify' },
+  { host: 'github.com', label: 'GitHub' },
+  { host: 'discord.com', label: 'Discord' },
+  { host: 'web.whatsapp.com', label: 'WhatsApp Web' },
+  { host: 'x.com', label: 'X / Twitter' },
+  { host: 'twitter.com', label: 'Twitter' },
+  { host: 'instagram.com', label: 'Instagram' },
+  { host: 'mail.google.com', label: 'Gmail' },
+  { host: 'notion.so', label: 'Notion' },
+  { host: 'chatgpt.com', label: 'ChatGPT' },
+];
+
+export function extractYouTubeEmbedUrl(rawUrl: string): string | undefined {
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+    const isYt =
+      host === 'music.youtube.com' ||
+      host === 'youtube.com' ||
+      host === 'www.youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'youtu.be';
+    if (!isYt) return undefined;
+
+    // Already an embed URL
+    if (parsed.pathname.startsWith('/embed/')) {
+      return parsed.toString();
+    }
+
+    const listId = parsed.searchParams.get('list');
+    const videoId =
+      host === 'youtu.be'
+        ? parsed.pathname.replace(/^\/+/, '').split('/')[0]
+        : parsed.searchParams.get('v');
+
+    if (videoId && /^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) {
+      const suffix = listId && /^[a-zA-Z0-9_-]{6,64}$/.test(listId) ? `?list=${encodeURIComponent(listId)}` : '';
+      return `https://www.youtube.com/embed/${encodeURIComponent(videoId)}${suffix}`;
+    }
+    if (listId && /^[a-zA-Z0-9_-]{6,64}$/.test(listId)) {
+      return `https://www.youtube.com/embed/videoseries?list=${encodeURIComponent(listId)}`;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function analyzeEmbedCompatibility(rawUrl: string): EmbedCompatibilityInfo {
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+
+    // Direct YouTube or Spotify embed paths are explicitly designed for iframes
+    if (
+      (host === 'www.youtube.com' || host === 'youtube.com' || host === 'www.youtube-nocookie.com') &&
+      parsed.pathname.startsWith('/embed/')
+    ) {
+      return { iframeBlockedLikely: false, providerLabel: 'YouTube Embed' };
+    }
+    if (host === 'open.spotify.com' && parsed.pathname.startsWith('/embed/')) {
+      return { iframeBlockedLikely: false, providerLabel: 'Spotify Embed' };
+    }
+
+    const suggestedEmbedUrl = extractYouTubeEmbedUrl(rawUrl);
+    const matched = IFRAME_BLOCKED_HOSTS.find(
+      (entry) => host === entry.host || host.endsWith(`.${entry.host}`),
+    );
+    if (matched) {
+      return {
+        iframeBlockedLikely: true,
+        providerLabel: matched.label,
+        reason: `${matched.label} bloqueia incorporacao direta em iframe (X-Frame-Options / CSP).`,
+        suggestedEmbedUrl,
+      };
+    }
+
+    return { iframeBlockedLikely: false };
+  } catch {
+    return { iframeBlockedLikely: false };
+  }
+}
 
 function sanitizeAppId(name: string): string {
   const slug = name
@@ -97,6 +196,7 @@ export class AppRegistryProvider {
     const icon = Array.from((req.icon ?? '⌘').trim()).slice(0, 2).join('') || '⌘';
     const category = (req.category ?? 'Web').trim().slice(0, 18) || 'Web';
     const accent = req.accent && VALID_HEX_COLOR.test(req.accent) ? req.accent : '#05AFF2';
+    const openMode: AppOpenMode = req.openMode === 'popup' ? 'popup' : 'iframe';
     const description = (req.description ?? `App web instalado: ${urlRes.value}`)
       .trim()
       .slice(0, 140);
@@ -107,6 +207,7 @@ export class AppRegistryProvider {
       shortName: cleanName.slice(0, 14),
       icon,
       kind: 'iframe',
+      openMode,
       url: urlRes.value,
       category,
       accent,
@@ -153,8 +254,9 @@ export class AppRegistryProvider {
           shortName: String(item.shortName ?? item.name ?? 'App').slice(0, 16),
           icon: String(item.icon ?? '◈'),
           kind: item.kind === 'native' ? 'native' : 'iframe',
+          openMode: item.openMode === 'popup' ? 'popup' : 'iframe',
           url: typeof item.url === 'string' ? item.url : undefined,
-          category: String(item.category ?? 'Portfólio'),
+          category: String(item.category ?? 'Ferramenta'),
           accent:
             typeof item.accent === 'string' && VALID_HEX_COLOR.test(item.accent)
               ? item.accent

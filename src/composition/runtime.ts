@@ -165,7 +165,7 @@ export async function createWebUiRuntime(options: {
     telemetryProvider,
     sandboxProvider,
     publicDir: resolvedPublicDir,
-    host: options.uiHost ?? '127.0.0.1',
+    host: options.uiHost ?? '0.0.0.0',
     port: options.uiPort ?? 3000,
   });
 

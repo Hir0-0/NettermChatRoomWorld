@@ -19,6 +19,9 @@ import type { GitHubSessionProvider } from '../github/github-session-provider.js
 import type { RssCategoryId, RssFeedProvider } from '../rss/rss-feed-provider.js';
 import type { TelemetryProvider } from '../telemetry/telemetry-provider.js';
 import type { OpenMeteoProvider } from '../weather/open-meteo-provider.js';
+import { buildLanDiscoverySnapshot, type LanInterfaceInfo } from '../network/lan-discovery.js';
+import { generateQrCodeSvg } from '../network/qr-generator.js';
+import { WifiBridgeStore } from '../network/wifi-bridge-store.js';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -75,6 +78,7 @@ export class HttpUiServer {
   private readonly deadDropStore?: DeadDropStore;
   private readonly telemetryProvider?: TelemetryProvider;
   private readonly sandboxProvider?: CifraChainSandboxProvider;
+  private readonly wifiBridge: WifiBridgeStore;
   private readonly publicDir: string;
   private readonly host: string;
   private readonly port: number;
@@ -92,6 +96,7 @@ export class HttpUiServer {
     deadDropStore?: DeadDropStore;
     telemetryProvider?: TelemetryProvider;
     sandboxProvider?: CifraChainSandboxProvider;
+    wifiBridge?: WifiBridgeStore;
     publicDir: string;
     host?: string;
     port?: number;
@@ -104,26 +109,54 @@ export class HttpUiServer {
     this.deadDropStore = deps.deadDropStore;
     this.telemetryProvider = deps.telemetryProvider;
     this.sandboxProvider = deps.sandboxProvider;
+    this.wifiBridge = deps.wifiBridge ?? new WifiBridgeStore();
     this.publicDir = path.resolve(deps.publicDir);
-    this.host = deps.host ?? '127.0.0.1';
+    this.host = deps.host ?? '0.0.0.0';
     this.port = deps.port ?? 3000;
 
     this.onUiEvent = (event: unknown) => {
-      const data = `data: ${JSON.stringify(event)}\n\n`;
-      for (const client of this.sseClients) {
-        if (!client.writableEnded) {
-          client.write(data);
-        }
-      }
+      this.broadcastSse(event);
     };
   }
 
-  get address(): { host: string; port: number; url: string } {
-    const p = this.boundPort || this.port;
-    return { host: this.host, port: p, url: `http://${this.host}:${p}` };
+  private broadcastSse(event: unknown): void {
+    const data = `data: ${JSON.stringify(event)}\n\n`;
+    for (const client of this.sseClients) {
+      if (!client.writableEnded) {
+        client.write(data);
+      }
+    }
   }
 
-  async start(): Promise<{ host: string; port: number; url: string }> {
+  get address(): {
+    host: string;
+    port: number;
+    url: string;
+    lanIp: string;
+    lanUrl: string;
+    interfaces: readonly LanInterfaceInfo[];
+  } {
+    const p = this.boundPort || this.port;
+    const lan = buildLanDiscoverySnapshot({ bindHost: this.host, port: p });
+    const localReachableHost = this.host === '0.0.0.0' || this.host === '::' ? '127.0.0.1' : this.host;
+    return {
+      host: this.host,
+      port: p,
+      url: `http://${localReachableHost}:${p}`,
+      lanIp: lan.primaryIp,
+      lanUrl: lan.lanUrl,
+      interfaces: lan.interfaces,
+    };
+  }
+
+  async start(): Promise<{
+    host: string;
+    port: number;
+    url: string;
+    lanIp: string;
+    lanUrl: string;
+    interfaces: readonly LanInterfaceInfo[];
+  }> {
     this.controller.on('ui-event', this.onUiEvent);
 
     return new Promise((resolve, reject) => {
@@ -162,6 +195,7 @@ export class HttpUiServer {
     try {
       // SSE live event stream
       if (method === 'GET' && pathname === '/api/events') {
+        const clientIdParam = urlObj.searchParams.get('clientId') ?? '';
         res.writeHead(200, {
           'Content-Type': 'text/event-stream; charset=utf-8',
           'Cache-Control': 'no-cache, no-transform',
@@ -170,10 +204,235 @@ export class HttpUiServer {
         res.write(
           `data: ${JSON.stringify({ type: 'state_snapshot', snapshot: this.controller.getSnapshot() })}\n\n`,
         );
+        res.write(
+          `data: ${JSON.stringify({
+            type: 'wifi_state',
+            peers: this.wifiBridge.listPeers(),
+            messages: this.wifiBridge.listMessages(),
+            files: this.wifiBridge.listFiles(),
+          })}\n\n`,
+        );
         this.sseClients.add(res);
         req.on('close', () => {
           this.sseClients.delete(res);
+          if (clientIdParam) {
+            this.wifiBridge.removePeer(clientIdParam);
+            this.broadcastSse({
+              type: 'wifi_peers',
+              peers: this.wifiBridge.listPeers(),
+            });
+          }
         });
+        return;
+      }
+
+      // LAN / Wi-Fi Auto-Discovery + Local QR Code SVG
+      if (method === 'GET' && pathname === '/api/network/lan') {
+        const selectedIp = urlObj.searchParams.get('ip') ?? undefined;
+        const p = this.boundPort || this.port;
+        const lan = buildLanDiscoverySnapshot({
+          bindHost: this.host,
+          port: p,
+          selectedIp,
+        });
+        const qrSvg = generateQrCodeSvg(lan.lanUrl);
+        sendJson(res, 200, {
+          ok: true,
+          ...lan,
+          qrSvg,
+        });
+        return;
+      }
+
+      // Wi-Fi Multi-Device Bridge (PC <-> Smartphone chat, presence & instant files)
+      if (method === 'GET' && pathname === '/api/wifi/state') {
+        sendJson(res, 200, {
+          ok: true,
+          peers: this.wifiBridge.listPeers(),
+          messages: this.wifiBridge.listMessages(),
+          files: this.wifiBridge.listFiles(),
+        });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/wifi/presence') {
+        const body = await readJsonBody<{
+          clientId?: string;
+          nick?: string;
+          avatar?: string;
+          color?: string;
+          badge?: string;
+          deviceType?: string;
+        }>(req);
+        const peer = this.wifiBridge.registerPeer({
+          clientId: body.clientId ?? '',
+          nick: body.nick,
+          avatar: body.avatar,
+          color: body.color,
+          badge: body.badge,
+          deviceType: body.deviceType,
+        });
+        const peers = this.wifiBridge.listPeers();
+        this.broadcastSse({ type: 'wifi_peers', peers });
+        sendJson(res, 200, { ok: true, peer, peers });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/wifi/chat') {
+        const body = await readJsonBody<{
+          clientId?: string;
+          senderNick?: string;
+          senderAvatar?: string;
+          senderColor?: string;
+          senderBadge?: string;
+          deviceType?: string;
+          body?: string;
+        }>(req);
+        const added = this.wifiBridge.addChatMessage({
+          clientId: body.clientId ?? '',
+          senderNick: body.senderNick,
+          senderAvatar: body.senderAvatar,
+          senderColor: body.senderColor,
+          senderBadge: body.senderBadge,
+          deviceType: body.deviceType,
+          body: body.body ?? '',
+        });
+        if (!added.ok) {
+          sendJson(res, 400, { ok: false, error: added.error.message });
+          return;
+        }
+        this.broadcastSse({
+          type: 'wifi_chat',
+          message: added.value,
+          peers: this.wifiBridge.listPeers(),
+        });
+        sendJson(res, 200, { ok: true, message: added.value });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/wifi/sticker') {
+        const body = await readJsonBody<{
+          clientId?: string;
+          senderNick?: string;
+          senderAvatar?: string;
+          senderColor?: string;
+          senderBadge?: string;
+          deviceType?: string;
+          fileName?: string;
+          dataB64?: string;
+          width?: number;
+          mode?: AsciiCharsetMode;
+        }>(req);
+        if (!body.dataB64) {
+          sendJson(res, 400, { ok: false, error: 'Imagem ausente para figurinha Wi-Fi.' });
+          return;
+        }
+        const preview = await this.controller.previewSticker({
+          dataB64: body.dataB64,
+          width: body.width,
+          mode: body.mode,
+        });
+        if (!preview.ok) {
+          sendJson(res, 400, { ok: false, error: preview.error.message });
+          return;
+        }
+        const peer = this.wifiBridge.registerPeer({
+          clientId: body.clientId ?? '',
+          nick: body.senderNick,
+          avatar: body.senderAvatar,
+          color: body.senderColor,
+          badge: body.senderBadge,
+          deviceType: body.deviceType,
+        });
+        const payload = {
+          type: 'wifi_sticker',
+          clientId: peer.clientId,
+          senderNick: peer.nick,
+          senderAvatar: peer.avatar,
+          senderColor: peer.color,
+          senderBadge: peer.badge,
+          fileName: body.fileName || 'figurinha.png',
+          width: preview.value.width,
+          height: preview.value.height,
+          rows: preview.value.rows,
+          plainText: preview.value.plainText,
+          encrypted: false,
+          timestamp: new Date().toISOString(),
+        };
+        this.broadcastSse(payload);
+        sendJson(res, 200, { ok: true, sticker: payload });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/wifi/files') {
+        sendJson(res, 200, { ok: true, files: this.wifiBridge.listFiles() });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/wifi/files') {
+        const body = await readJsonBody<{
+          fileName?: string;
+          mimeType?: string;
+          dataB64?: string;
+          senderNick?: string;
+          senderClientId?: string;
+          deviceType?: string;
+        }>(req);
+        const added = this.wifiBridge.addFile({
+          fileName: body.fileName ?? '',
+          mimeType: body.mimeType,
+          dataB64: body.dataB64 ?? '',
+          senderNick: body.senderNick,
+          senderClientId: body.senderClientId,
+          deviceType: body.deviceType,
+        });
+        if (!added.ok) {
+          sendJson(res, 400, { ok: false, error: added.error.message });
+          return;
+        }
+        this.broadcastSse({
+          type: 'wifi_file',
+          file: added.value,
+          files: this.wifiBridge.listFiles(),
+        });
+        sendJson(res, 201, { ok: true, file: added.value, files: this.wifiBridge.listFiles() });
+        return;
+      }
+
+      if (
+        method === 'GET' &&
+        pathname.startsWith('/api/wifi/files/') &&
+        pathname.endsWith('/download')
+      ) {
+        const fileId = decodeURIComponent(
+          pathname.slice('/api/wifi/files/'.length, -'/download'.length),
+        );
+        const found = this.wifiBridge.getFileForDownload(fileId);
+        if (!found.ok) {
+          sendJson(res, 404, { ok: false, error: found.error.message });
+          return;
+        }
+        const safeAsciiName = found.value.summary.fileName.replace(/["\\\r\n]/g, '_');
+        res.writeHead(200, {
+          'Content-Type': found.value.summary.mimeType || 'application/octet-stream',
+          'Content-Length': String(found.value.data.length),
+          'Content-Disposition': `attachment; filename="${safeAsciiName}"; filename*=UTF-8''${encodeURIComponent(found.value.summary.fileName)}`,
+          'Cache-Control': 'no-store',
+        });
+        res.end(found.value.data);
+        return;
+      }
+
+      if (method === 'DELETE' && pathname.startsWith('/api/wifi/files/')) {
+        const fileId = decodeURIComponent(pathname.slice('/api/wifi/files/'.length));
+        const removed = this.wifiBridge.removeFile(fileId);
+        if (!removed.ok) {
+          sendJson(res, 404, { ok: false, error: removed.error.message });
+          return;
+        }
+        const files = this.wifiBridge.listFiles();
+        this.broadcastSse({ type: 'wifi_files_updated', files });
+        sendJson(res, 200, { ok: true, files });
         return;
       }
 

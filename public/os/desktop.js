@@ -132,18 +132,34 @@
 
   function launchApp(app) {
     if (!app) return;
+    if (isMobileViewport()) {
+      hideMobileFilesPanel();
+      if (app.id !== 'comms' && app.id !== 'ecosim') {
+        document.body.classList.remove('os-mobile-show-apps');
+      }
+    }
     if (app.id === 'comms') {
       OS.wm?.openOrFocus('comms');
+      setMobileTabActive('comms');
       return;
     }
     if (app.kind === 'native') {
       const opener = nativeAppLaunchers.get(app.id);
       if (opener) {
         opener(app);
+        if (app.id === 'ecosim') setMobileTabActive('ecosim');
         return;
       }
       OS.wm?.openOrFocus(app.id);
       return;
+    }
+    if (app.openMode === 'popup') {
+      const pop = OS.wm?.openPopupApp(app);
+      if (pop) {
+        showOsToast(`"${app.name}" aberto em janela popup externa.`);
+        return;
+      }
+      showOsToast('Popup bloqueado pelo navegador — abrindo janela interna com atalho.', true);
     }
     OS.wm?.openIframeApp(app, {
       onUninstall: (targetApp) => void uninstallApp(targetApp),
@@ -182,7 +198,8 @@
       btn.type = 'button';
       btn.className = 'desktop-icon';
       btn.dataset.appId = app.id;
-      btn.title = `${app.name}${app.description ? ' — ' + app.description : ''}`;
+      const modeSuffix = app.openMode === 'popup' ? ' [POPUP]' : '';
+      btn.title = `${app.name}${modeSuffix}${app.description ? ' — ' + app.description : ''}`;
       btn.style.setProperty('--icon-accent', app.accent || '#05AFF2');
 
       const glyph = document.createElement('span');
@@ -195,7 +212,7 @@
 
       const tag = document.createElement('span');
       tag.className = 'desktop-icon__cat mono';
-      tag.textContent = app.category || 'APP';
+      tag.textContent = app.openMode === 'popup' ? 'POPUP ↗' : app.category || 'APP';
 
       btn.append(glyph, label, tag);
       btn.addEventListener('click', () => launchApp(app));
@@ -268,12 +285,70 @@
     }
   }
 
-  // ================= "+ INSTALAR APP" MODAL =================
+  // ================= "+ INSTALAR APP" MODAL + X-FRAME-OPTIONS HINT =================
+  function updateInstallEmbedHint() {
+    const hintEl = $('install-app-embed-hint');
+    const urlInput = $('input-app-url');
+    const openModeSelect = $('input-app-open-mode');
+    if (!hintEl || !urlInput) return;
+
+    const val = urlInput.value.trim();
+    if (!val || !OS.wm?.analyzeEmbedUrl) {
+      hintEl.classList.add('is-hidden');
+      hintEl.innerHTML = '';
+      return;
+    }
+
+    const info = OS.wm.analyzeEmbedUrl(val);
+    if (!info.iframeBlockedLikely) {
+      hintEl.classList.add('is-hidden');
+      hintEl.innerHTML = '';
+      return;
+    }
+
+    hintEl.classList.remove('is-hidden');
+    hintEl.innerHTML = '';
+
+    const msg = document.createElement('div');
+    msg.textContent = `[!] ${info.reason} Recomendamos abrir em Janela Externa/Popup.`;
+    hintEl.appendChild(msg);
+
+    const actions = document.createElement('div');
+    actions.className = 'embed-compat-hint__actions';
+
+    const btnPop = document.createElement('button');
+    btnPop.type = 'button';
+    btnPop.className = 'btn btn--sm btn--primary';
+    btnPop.textContent = 'Usar Modo Popup ❐';
+    btnPop.addEventListener('click', () => {
+      if (openModeSelect) openModeSelect.value = 'popup';
+      showOsToast('Modo de abertura definido para Janela Externa / Popup.');
+    });
+    actions.appendChild(btnPop);
+
+    if (info.suggestedEmbedUrl) {
+      const btnEmbed = document.createElement('button');
+      btnEmbed.type = 'button';
+      btnEmbed.className = 'btn btn--sm btn--pqc';
+      btnEmbed.textContent = 'Converter para Embed YouTube ▶';
+      btnEmbed.addEventListener('click', () => {
+        urlInput.value = info.suggestedEmbedUrl;
+        if (openModeSelect) openModeSelect.value = 'iframe';
+        updateInstallEmbedHint();
+        showOsToast('URL convertida para player embed do YouTube (compatível com iframe).');
+      });
+      actions.appendChild(btnEmbed);
+    }
+
+    hintEl.appendChild(actions);
+  }
+
   function openInstallModal() {
     const modal = $('modal-install-app');
     if (!modal) return;
     const errBox = $('install-app-error');
     if (errBox) errBox.classList.add('is-hidden');
+    updateInstallEmbedHint();
     modal.classList.add('is-open');
     $('input-app-name')?.focus();
   }
@@ -293,6 +368,7 @@
       icon: $('input-app-icon').value.trim() || '⌘',
       category: $('input-app-category').value.trim() || 'Web',
       accent: $('input-app-accent').value || '#05AFF2',
+      openMode: $('input-app-open-mode')?.value === 'popup' ? 'popup' : 'iframe',
       description: $('input-app-desc').value.trim(),
     };
 
@@ -309,6 +385,7 @@
       state.apps = data.apps;
       renderDesktopIcons();
       $('form-install-app').reset();
+      updateInstallEmbedHint();
       closeInstallModal();
       showOsToast(`App "${data.app.name}" instalado no desktop.`);
       if ($('input-app-open-now')?.checked !== false) {
@@ -323,6 +400,146 @@
     }
   }
 
+  // ================= CONECTAR CELULAR (WI-FI / QR CODE LOCAL) =================
+  async function loadWifiLanInfo(selectedIp) {
+    const qrBox = $('wifi-qr-container');
+    const urlInput = $('wifi-lan-url');
+    const selectEl = $('wifi-iface-select');
+
+    try {
+      const qs = selectedIp ? `?ip=${encodeURIComponent(selectedIp)}` : '';
+      const res = await fetch(`/api/network/lan${qs}`);
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Falha ao detectar IP local');
+
+      if (urlInput) urlInput.value = data.lanUrl;
+      if (qrBox && data.qrSvg) qrBox.innerHTML = data.qrSvg;
+
+      if (selectEl) {
+        selectEl.innerHTML = '';
+        const list = Array.isArray(data.interfaces) ? data.interfaces : [];
+        if (list.length === 0) {
+          const opt = document.createElement('option');
+          opt.value = data.primaryIp;
+          opt.textContent = `Localhost (${data.primaryIp})`;
+          selectEl.appendChild(opt);
+        } else {
+          for (const iface of list) {
+            const opt = document.createElement('option');
+            opt.value = iface.address;
+            opt.textContent = `${iface.name} [${iface.kind.toUpperCase()}] — ${iface.address}`;
+            if (iface.address === data.primaryIp) opt.selected = true;
+            selectEl.appendChild(opt);
+          }
+        }
+      }
+    } catch (err) {
+      if (qrBox) {
+        qrBox.innerHTML = `<span class="mono">Erro: ${err.message}</span>`;
+      }
+    }
+  }
+
+  function renderWifiPeers(peers) {
+    const list = $('wifi-peers-list');
+    const countEl = $('wifi-peers-count');
+    if (countEl) countEl.textContent = String((peers || []).length);
+    if (!list) return;
+    list.innerHTML = '';
+
+    if (!peers || peers.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'wifi-peer-empty mono';
+      empty.textContent = 'Aguardando dispositivos na mesma rede Wi-Fi...';
+      list.appendChild(empty);
+      return;
+    }
+
+    for (const p of peers) {
+      const row = document.createElement('div');
+      row.className = 'wifi-peer-row';
+      const left = document.createElement('div');
+      left.className = 'wifi-peer-row__id';
+      const av = document.createElement('span');
+      av.className = 'msg-avatar';
+      av.textContent = p.avatar || (p.deviceType === 'mobile' ? '📱' : '◈');
+      const nick = document.createElement('strong');
+      nick.className = `nick-${p.color || 'cyan'}`;
+      nick.textContent = p.nick;
+      left.append(av, nick);
+
+      const tag = document.createElement('span');
+      tag.className = 'badge-pill';
+      tag.textContent = p.deviceType === 'mobile' ? 'CELULAR' : 'PC';
+
+      row.append(left, tag);
+      list.appendChild(row);
+    }
+  }
+
+  function openWifiModal() {
+    const modal = $('modal-wifi-connect');
+    if (!modal) return;
+    modal.classList.add('is-open');
+    void loadWifiLanInfo();
+    OS.bus?.emit('wifi:request-peers');
+  }
+
+  function closeWifiModal() {
+    $('modal-wifi-connect')?.classList.remove('is-open');
+  }
+
+  // ================= RESPONSIVE MOBILE MODE (< 768px) =================
+  function isMobileViewport() {
+    return window.innerWidth < 768;
+  }
+
+  function showMobileFilesPanel() {
+    $('os-wifi-files-panel')?.classList.remove('is-hidden');
+    document.body.classList.remove('os-mobile-show-apps');
+    setMobileTabActive('files');
+    OS.bus?.emit('wifi:refresh-files');
+  }
+
+  function hideMobileFilesPanel() {
+    $('os-wifi-files-panel')?.classList.add('is-hidden');
+  }
+
+  function setMobileTabActive(tabName) {
+    document.querySelectorAll('#os-mobile-nav [data-mob-tab]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.mobTab === tabName);
+    });
+  }
+
+  function switchMobileTab(tabName) {
+    setMobileTabActive(tabName);
+    if (tabName === 'files') {
+      showMobileFilesPanel();
+      return;
+    }
+    hideMobileFilesPanel();
+
+    if (tabName === 'wifi') {
+      openWifiModal();
+      return;
+    }
+
+    if (tabName === 'apps') {
+      document.body.classList.add('os-mobile-show-apps');
+      OS.wm?.minimizeAll();
+      return;
+    }
+
+    document.body.classList.remove('os-mobile-show-apps');
+    if (tabName === 'comms') {
+      OS.wm?.openOrFocus('comms');
+    } else if (tabName === 'ecosim') {
+      const eco = state.apps.find((a) => a.id === 'ecosim');
+      if (eco) launchApp(eco);
+      else OS.wm?.openOrFocus('ecosim');
+    }
+  }
+
   // ================= COMMAND PALETTE (CTRL+K) =================
   function buildPaletteCommands() {
     const commands = [];
@@ -333,14 +550,30 @@
         id: `open-${app.id}`,
         icon: app.icon || '◈',
         title: `Abrir ${app.name}`,
-        subtitle: `${app.category || 'App'}${app.url ? ' · ' + app.url : ' · Nativo'}`,
+        subtitle: `${app.category || 'App'}${app.openMode === 'popup' ? ' · Popup' : ''}${app.url ? ' · ' + app.url : ' · Nativo'}`,
         keywords: `${app.name} ${app.shortName} ${app.category} ${app.description || ''}`.toLowerCase(),
         run: () => launchApp(app),
       });
     }
 
-    // Comms direct actions
+    // Comms & Wi-Fi direct actions
     commands.push(
+      {
+        id: 'os-wifi-qr',
+        icon: '📱',
+        title: 'Wi-Fi: Conectar Celular (QR Code & URL LAN)',
+        subtitle: 'Abrir QR Code local e dispositivos conectados na rede Wi-Fi',
+        keywords: 'wifi celular qr code mobile lan espelhamento ip',
+        run: () => openWifiModal(),
+      },
+      {
+        id: 'os-wifi-files',
+        icon: '⇧',
+        title: 'Wi-Fi: Troca Rápida de Arquivos (PC ↔ Celular)',
+        subtitle: 'Enviar ou baixar arquivos instantaneamente na rede local',
+        keywords: 'arquivos wifi celular pc upload download transferir',
+        run: () => showMobileFilesPanel(),
+      },
       {
         id: 'comms-connect',
         icon: '⇄',
@@ -401,8 +634,8 @@
         id: 'os-install-app',
         icon: '+',
         title: 'OS: + Instalar Novo App Web (URL)',
-        subtitle: 'Adicionar projeto ou ferramenta ao desktop',
-        keywords: 'instalar app url adicionar novo desktop',
+        subtitle: 'Adicionar projeto ou ferramenta (iframe ou popup)',
+        keywords: 'instalar app url adicionar novo desktop popup iframe',
         run: () => openInstallModal(),
       },
       {
@@ -532,12 +765,14 @@
 
     OS.bus?.on('wm:changed', renderTaskbarWindows);
     OS.bus?.on('comms:state', syncTaskbarCommsStatus);
+    OS.bus?.on('wifi:peers', renderWifiPeers);
     renderTaskbarWindows(OS.wm?.listWindows() || []);
 
     // Taskbar button bindings
     $('tb-btn-launcher')?.addEventListener('click', openPalette);
     $('tb-btn-palette')?.addEventListener('click', openPalette);
     $('tb-btn-install')?.addEventListener('click', openInstallModal);
+    $('tb-btn-wifi')?.addEventListener('click', openWifiModal);
     $('tb-btn-crt')?.addEventListener('click', () => {
       const isOn = document.documentElement.getAttribute('data-crt') !== 'off';
       applyCrtSetting(!isOn);
@@ -551,6 +786,44 @@
       $('side-btn-connection')?.click();
     });
 
+    // Wi-Fi QR modal bindings
+    $('wifi-iface-select')?.addEventListener('change', (ev) => {
+      void loadWifiLanInfo(ev.target.value);
+    });
+    $('btn-wifi-refresh')?.addEventListener('click', () => {
+      void loadWifiLanInfo($('wifi-iface-select')?.value);
+    });
+    $('btn-wifi-copy-url')?.addEventListener('click', () => {
+      const urlVal = $('wifi-lan-url')?.value || '';
+      if (!urlVal) return;
+      navigator.clipboard?.writeText(urlVal).then(
+        () => showOsToast(`URL Wi-Fi copiada: ${urlVal}`),
+        () => showOsToast(`URL Wi-Fi: ${urlVal}`),
+      );
+    });
+    $('btn-wifi-open-files')?.addEventListener('click', () => {
+      closeWifiModal();
+      showMobileFilesPanel();
+    });
+    document.querySelectorAll('#modal-wifi-connect [data-close-modal]').forEach((b) => {
+      b.addEventListener('click', closeWifiModal);
+    });
+    $('modal-wifi-connect')?.addEventListener('click', (ev) => {
+      if (ev.target === $('modal-wifi-connect')) closeWifiModal();
+    });
+
+    // Wi-Fi Files Panel bindings
+    $('side-btn-wifi-files')?.addEventListener('click', showMobileFilesPanel);
+    $('btn-wifi-files-close')?.addEventListener('click', () => {
+      hideMobileFilesPanel();
+      if (isMobileViewport()) setMobileTabActive('comms');
+    });
+
+    // Mobile Bottom Navigation bindings (< 768px)
+    document.querySelectorAll('#os-mobile-nav [data-mob-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => switchMobileTab(btn.dataset.mobTab));
+    });
+
     // Keep taskbar theme button label in sync with Comms header toggle
     function syncTaskbarThemeBtn() {
       const cur = document.documentElement.getAttribute('data-theme') || 'dark';
@@ -561,6 +834,7 @@
     syncTaskbarThemeBtn();
 
     // Install App modal bindings
+    $('input-app-url')?.addEventListener('input', updateInstallEmbedHint);
     $('form-install-app')?.addEventListener('submit', (ev) => void handleInstallSubmit(ev));
     document.querySelectorAll('#modal-install-app [data-close-modal]').forEach((b) => {
       b.addEventListener('click', closeInstallModal);
@@ -624,6 +898,8 @@
   OS.desktop = {
     openPalette,
     openInstallModal,
+    openWifiModal,
+    openWifiFilesPanel: showMobileFilesPanel,
     launchAppById(id) {
       const app = state.apps.find((a) => a.id === id);
       if (app) launchApp(app);

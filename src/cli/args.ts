@@ -128,7 +128,7 @@ export function parseCliArgs(argv: readonly string[]): CliCommand {
     case 'ui':
       return {
         command: 'ui',
-        uiHost: getOne('ui-host') ?? getOne('host') ?? '127.0.0.1',
+        uiHost: getOne('ui-host') ?? getOne('host') ?? '0.0.0.0',
         uiPort: parsePort(3000, flags.has('ui-port') ? 'ui-port' : 'port'),
         nick: getOne('nick'),
         downloadsDir: getOne('downloads'),

@@ -244,11 +244,15 @@
           <div class="sidebar-stack">
             <button type="button" class="side-btn" id="side-btn-send-file">
               <span class="side-btn__icon">⇧</span>
-              <span>Enviar Arquivo E2EE</span>
+              <span>Enviar Arquivo (E2EE / Wi-Fi)</span>
             </button>
             <button type="button" class="side-btn side-btn--accent" id="side-btn-send-sticker">
               <span class="side-btn__icon">▤</span>
               <span>Enviar Figurinha ASCII</span>
+            </button>
+            <button type="button" class="side-btn" id="side-btn-wifi-files">
+              <span class="side-btn__icon">⇄</span>
+              <span>Arquivos Wi-Fi <em class="side-count" id="side-wifi-files-badge">0</em></span>
             </button>
           </div>
           <p class="sidebar-tip mono">Dica: arraste uma imagem ou use <code>Ctrl+V</code> no chat.</p>
@@ -265,6 +269,46 @@
       </section>
     </div>
 
+    <!-- Painel dedicado de Arquivos Wi-Fi (PC <-> Celular) acessível em mobile e desktop -->
+    <section class="os-mobile-files-panel is-hidden" id="os-wifi-files-panel" aria-label="Troca rápida de arquivos Wi-Fi">
+      <div class="wifi-files-panel__head">
+        <div>
+          <span class="hiro-kicker prompt mono">wi-fi bridge // pc ↔ celular</span>
+          <h2>Arquivos na Rede Wi-Fi</h2>
+        </div>
+        <div class="wifi-files-panel__head-actions">
+          <button type="button" class="btn btn--primary btn--sm" id="btn-wifi-upload-pick">⇧ Enviar Arquivo</button>
+          <button type="button" class="btn btn--sm" id="btn-wifi-files-close" aria-label="Fechar painel">×</button>
+        </div>
+      </div>
+      <p class="wifi-files-panel__hint mono">Envie fotos, PDFs ou documentos do celular para baixar na hora no PC (e vice-versa).</p>
+      <div class="wifi-files-list" id="wifi-files-list"></div>
+    </section>
+
+    <!-- Navegação Mobile Automática (< 768px) -->
+    <nav class="os-mobile-nav" id="os-mobile-nav" aria-label="Navegação Mobile do Cyberdeck">
+      <button type="button" class="mob-nav-btn is-active" data-mob-tab="comms">
+        <span>⇄</span>
+        <small>Comms</small>
+      </button>
+      <button type="button" class="mob-nav-btn" data-mob-tab="files">
+        <span>⇧</span>
+        <small>Arquivos</small>
+      </button>
+      <button type="button" class="mob-nav-btn" data-mob-tab="ecosim">
+        <span>❖</span>
+        <small>EcoSim</small>
+      </button>
+      <button type="button" class="mob-nav-btn" data-mob-tab="apps">
+        <span>⌘</span>
+        <small>Apps</small>
+      </button>
+      <button type="button" class="mob-nav-btn" data-mob-tab="wifi">
+        <span>📱</span>
+        <small>Wi-Fi</small>
+      </button>
+    </nav>
+
     <!-- Barra de Tarefas Cyberdeck OS -->
     <footer class="os-taskbar" id="cyberdeck-taskbar" aria-label="Barra de tarefas do Cyberdeck OS">
       <div class="os-taskbar__left">
@@ -276,6 +320,10 @@
       </div>
 
       <div class="os-taskbar__right">
+        <button type="button" class="tb-pill tb-pill--wifi" id="tb-btn-wifi" title="Conectar Celular na mesma rede Wi-Fi via QR Code">
+          <span>📱</span>
+          <span>Conectar Celular (Wi-Fi)</span>
+        </button>
         <button type="button" class="tb-pill" id="tb-btn-comms-status" title="Status da conexão e criptografia do Comms">
           <span class="status-dot" id="tb-conn-dot"></span>
           <span id="tb-conn-label">OFFLINE</span>
@@ -603,13 +651,23 @@
 
         <label class="field">
           <span>URL do Aplicativo (https://...)</span>
-          <input type="text" id="input-app-url" placeholder="https://hir0-0.github.io/portfolio/" required />
+          <input type="text" id="input-app-url" placeholder="https://music.youtube.com ou https://excalidraw.com" required />
+        </label>
+
+        <div class="embed-compat-hint is-hidden" id="install-app-embed-hint" role="status"></div>
+
+        <label class="field">
+          <span>Modo de Abertura</span>
+          <select id="input-app-open-mode">
+            <option value="iframe" selected>Janela Interna (iframe dentro do Cyberdeck OS)</option>
+            <option value="popup">Janela Externa / Popup (ideal para YT Music, Spotify, Discord, GitHub)</option>
+          </select>
         </label>
 
         <div class="form-grid-2">
           <label class="field">
             <span>Categoria</span>
-            <input type="text" id="input-app-category" maxlength="18" value="Web" placeholder="Portfólio, Dev, Games..." />
+            <input type="text" id="input-app-category" maxlength="18" value="Web" placeholder="Música, Dev, Games..." />
           </label>
           <label class="field">
             <span>Cor de Destaque</span>
@@ -625,18 +683,70 @@
 
         <label class="field">
           <span>Descrição curta (opcional)</span>
-          <input type="text" id="input-app-desc" maxlength="120" placeholder="Ferramenta ou projeto web executado em janela nativa" />
+          <input type="text" id="input-app-desc" maxlength="120" placeholder="Ferramenta ou app pessoal executado no Cyberdeck" />
         </label>
 
         <label class="checkbox-field">
           <input type="checkbox" id="input-app-open-now" checked />
-          <span>Abrir janela imediatamente após instalar</span>
+          <span>Abrir aplicativo imediatamente após instalar</span>
         </label>
 
         <div class="modal-actions">
           <button type="submit" class="btn btn--primary" id="btn-install-app-submit">Instalar no Desktop →</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL OS 3: CONECTAR CELULAR (WI-FI / QR CODE LOCAL)
+       ========================================================= -->
+  <div class="modal" id="modal-wifi-connect" role="dialog" aria-modal="true" aria-labelledby="modal-wifi-title">
+    <div class="modal__box modal__box--wide">
+      <div class="modal__head">
+        <div>
+          <span class="hiro-kicker prompt mono">wi-fi bridge // espelhamento &amp; arquivos lan</span>
+          <h2 id="modal-wifi-title">Conectar Celular (Wi-Fi)</h2>
+        </div>
+        <button type="button" class="modal__close" data-close-modal aria-label="Fechar">×</button>
+      </div>
+
+      <div class="wifi-modal-grid">
+        <div class="wifi-qr-card">
+          <div class="wifi-qr-box" id="wifi-qr-container" aria-label="QR Code para acesso na rede local">
+            <span class="mono">gerando QR Code local...</span>
+          </div>
+          <p class="wifi-qr-caption mono">Aponte a câmera do celular na mesma rede Wi-Fi</p>
+        </div>
+
+        <div class="wifi-info-col">
+          <div class="field">
+            <span>URL na Rede Local (Wi-Fi / LAN)</span>
+            <div class="wifi-url-row">
+              <input type="text" id="wifi-lan-url" class="mono" readonly value="http://127.0.0.1:3000" />
+              <button type="button" class="btn btn--primary btn--sm" id="btn-wifi-copy-url">Copiar</button>
+            </div>
+          </div>
+
+          <label class="field" id="wifi-iface-wrap">
+            <span>Interface de Rede Detectada (IPv4)</span>
+            <select id="wifi-iface-select" class="mono"></select>
+          </label>
+
+          <div class="wifi-devices-box">
+            <div class="wifi-devices-box__head">
+              <span class="meta-label">DISPOSITIVOS CONECTADOS NA WEB UI</span>
+              <span class="badge-pill" id="wifi-peers-count">0</span>
+            </div>
+            <div class="wifi-peers-list" id="wifi-peers-list"></div>
+          </div>
+
+          <div class="wifi-modal-actions">
+            <button type="button" class="btn btn--pqc btn--sm" id="btn-wifi-open-files">⇧ Abrir Arquivos Wi-Fi (PC ↔ Celular)</button>
+            <button type="button" class="btn btn--sm" id="btn-wifi-refresh">↻ Atualizar IP</button>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 

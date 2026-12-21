@@ -154,20 +154,7 @@
     "description": "Suíte client-side de cifragem em cadeia com Criptografia Pós-Quântica NIST (ML-KEM-768, ML-DSA-65, SLH-DSA) e simulador quântico BB84.",
     "defaultWidth": 1040,
     "defaultHeight": 650,
-    "builtin": true
-  },
-  {
-    "id": "portfolio-home",
-    "name": "ヒロ // Ateliê Digital",
-    "shortName": "Portfólio",
-    "icon": "ヒロ",
-    "kind": "iframe",
-    "url": "https://hir0-0.github.io/portfolio/",
-    "category": "Portfólio",
-    "accent": "#05AFF2",
-    "description": "Portfólio construtivista interativo de Hiro — projetos, galeria, protótipos e direção criativa.",
-    "defaultWidth": 1040,
-    "defaultHeight": 650,
+    "openMode": "iframe",
     "builtin": true
   },
   {

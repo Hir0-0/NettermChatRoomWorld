@@ -1,7 +1,12 @@
 /**
  * Cyberdeck OS Native App: Hub de Terrários & Autômatos (EcoSim)
  * 3 selectable real-time simulations:
- *  1) Terrário Vivo (soil, wet soil, water, flora, flowers, creatures reacting live to `weather:updated`)
+ *  1) Terrário Vivo:
+ *     - Full food chain: Nutrient Soil -> Flora -> Herbivores -> Predators -> Decomposition -> Nutrient Soil
+ *     - Day/Night Cycle affecting photosynthesis & diurnal/nocturnal creature activity
+ *     - "Modo Deus" brushes: Plantar, Água, Herbívoro, Predador, Seca/Calor, Chuva Localizada
+ *     - Real-time population mini-chart in the footer
+ *     - Save / Load snapshots in localStorage
  *  2) Conway's Game of Life (B3/S23 with neon decay trails & glider/pulsar stamps)
  *  3) Falling Sand / Partículas (sand, water, fire, plant, stone, steam)
  *
@@ -12,9 +17,12 @@
   'use strict';
 
   const OS = (window.CyberdeckOS = window.CyberdeckOS || {});
+  const SNAPSHOT_STORAGE_KEY = 'cyberdeck_ecosim_snapshot_v1';
 
   const W = 104;
   const H = 64;
+  const DAY_CYCLE_TICKS = 360;
+  const POP_HISTORY_LEN = 80;
 
   const C = {
     EMPTY: 0,
@@ -24,22 +32,28 @@
     WATER: 4,
     PLANT: 5,
     FLOWER: 6,
-    CREATURE: 7,
+    HERBIVORE: 7,
     SAND: 8,
     FIRE: 9,
     STEAM: 10,
     LIFE_ALIVE: 11,
+    NUTRIENT_SOIL: 12,
+    PREDATOR: 13,
+    DECOMPOSER: 14,
   };
 
   const PALETTES = {
     terrarium: [
-      { id: C.SOIL, name: 'Solo', color: '#8c6239' },
-      { id: C.WATER, name: 'Água', color: '#05AFF2' },
-      { id: C.PLANT, name: 'Flora', color: '#54D930' },
-      { id: C.FLOWER, name: 'Flor', color: '#F2A03D' },
-      { id: C.CREATURE, name: 'Criatura', color: '#F2E8D5' },
-      { id: C.STONE, name: 'Pedra', color: '#5b665c' },
-      { id: C.EMPTY, name: 'Apagar', color: '#11150f' },
+      { id: 'tool:plant', name: 'Plantar', color: '#54D930' },
+      { id: 'tool:water', name: 'Água', color: '#05AFF2' },
+      { id: 'tool:herbivore', name: 'Herbívoro', color: '#F2E8D5' },
+      { id: 'tool:predator', name: 'Predador', color: '#F25430' },
+      { id: 'tool:drought', name: 'Seca/Calor', color: '#F2A03D' },
+      { id: 'tool:rain', name: 'Chuva Local', color: '#38bdf8' },
+      { id: 'tool:nutrient', name: 'Nutrientes', color: '#10b981' },
+      { id: 'tool:soil', name: 'Solo', color: '#8c6239' },
+      { id: 'tool:stone', name: 'Pedra', color: '#5b665c' },
+      { id: 'tool:erase', name: 'Apagar', color: '#11150f' },
     ],
     life: [
       { id: C.LIFE_ALIVE, name: 'Célula Viva', color: '#54D930' },
@@ -59,13 +73,17 @@
   const sim = {
     mode: 'terrarium',
     grid: new Uint8Array(W * H),
+    energy: new Uint8Array(W * H),
     lifeTrail: new Uint8Array(W * H),
     tick: 0,
+    dayPhase: 0.22, // 0..0.56 day, 0.56..1 night
+    dayMode: 'auto', // 'auto' | 'day' | 'night'
     running: true,
-    speed: 1, // 0.5, 1, 2, 4
-    brushMat: C.PLANT,
+    speed: 1,
+    brushMat: 'tool:plant',
     brushRadius: 2,
     pinnedWallpaper: false,
+    popHistory: [], // [{ flora, herb, pred, nut }]
     climate: {
       temperatureC: 23,
       isRaining: false,
@@ -75,12 +93,23 @@
       city: 'Local',
     },
     windowCanvas: null,
+    chartCanvas: null,
     wallpaperCanvas: null,
     rootEl: null,
     rafId: null,
     lastStepAt: 0,
     windowOpen: false,
   };
+
+  function showEcoToast(msg, isError) {
+    const stack = document.getElementById('toast-stack');
+    if (!stack) return;
+    const div = document.createElement('div');
+    div.className = `toast${isError ? ' toast--error' : ''}`;
+    div.textContent = msg;
+    stack.appendChild(div);
+    setTimeout(() => div.remove(), 3000);
+  }
 
   function idx(x, y) {
     return y * W + x;
@@ -94,19 +123,103 @@
     return inBounds(x, y) ? sim.grid[idx(x, y)] : C.STONE;
   }
 
-  function setCell(x, y, val) {
-    if (inBounds(x, y)) sim.grid[idx(x, y)] = val;
+  function setCell(x, y, val, initialEnergy) {
+    if (!inBounds(x, y)) return;
+    const i = idx(x, y);
+    sim.grid[i] = val;
+    if (typeof initialEnergy === 'number') {
+      sim.energy[i] = Math.max(0, Math.min(255, Math.floor(initialEnergy)));
+    } else if (val === C.HERBIVORE) {
+      sim.energy[i] = 115;
+    } else if (val === C.PREDATOR) {
+      sim.energy[i] = 140;
+    } else if (val === C.DECOMPOSER) {
+      sim.energy[i] = 32;
+    } else if (val === C.NUTRIENT_SOIL) {
+      sim.energy[i] = 100;
+    } else {
+      sim.energy[i] = 0;
+    }
   }
 
-  function paint(cx, cy, mat, radius) {
+  function isDaytime() {
+    if (sim.dayMode === 'day') return true;
+    if (sim.dayMode === 'night') return false;
+    return sim.dayPhase < 0.56;
+  }
+
+  function applyBrush(cx, cy, mat, radius) {
     const r = Math.max(0, Math.min(6, radius));
+    const isGodTool = typeof mat === 'string' && mat.startsWith('tool:');
+
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
-        if (dx * dx + dy * dy <= r * r + 1) {
-          setCell(cx + dx, cy + dy, mat);
-          if (sim.mode === 'life' && mat === C.LIFE_ALIVE && inBounds(cx + dx, cy + dy)) {
-            sim.lifeTrail[idx(cx + dx, cy + dy)] = 255;
+        if (dx * dx + dy * dy > r * r + 1) continue;
+        const x = cx + dx;
+        const y = cy + dy;
+        if (!inBounds(x, y)) continue;
+
+        if (!isGodTool) {
+          setCell(x, y, mat);
+          if (sim.mode === 'life' && mat === C.LIFE_ALIVE) {
+            sim.lifeTrail[idx(x, y)] = 255;
           }
+          continue;
+        }
+
+        const cur = getCell(x, y);
+        switch (mat) {
+          case 'tool:plant':
+            if (cur === C.EMPTY || cur === C.WATER) {
+              setCell(x, y, C.PLANT);
+            } else if (cur === C.SOIL || cur === C.WET_SOIL) {
+              setCell(x, y, C.NUTRIENT_SOIL, 120);
+            }
+            break;
+          case 'tool:water':
+            if (cur === C.EMPTY || cur === C.FIRE) setCell(x, y, C.WATER);
+            else if (cur === C.SOIL) setCell(x, y, C.WET_SOIL);
+            break;
+          case 'tool:herbivore':
+            if (cur === C.EMPTY && (r === 0 || Math.random() < 0.4)) {
+              setCell(x, y, C.HERBIVORE, 125);
+            }
+            break;
+          case 'tool:predator':
+            if (cur === C.EMPTY && (r === 0 || Math.random() < 0.28)) {
+              setCell(x, y, C.PREDATOR, 150);
+            }
+            break;
+          case 'tool:drought':
+            if (cur === C.WATER) {
+              setCell(x, y, C.EMPTY);
+            } else if (cur === C.WET_SOIL || cur === C.NUTRIENT_SOIL) {
+              setCell(x, y, C.SOIL);
+            } else if (cur === C.PLANT || cur === C.FLOWER) {
+              setCell(x, y, Math.random() < 0.35 ? C.DECOMPOSER : C.EMPTY, 22);
+            }
+            break;
+          case 'tool:rain':
+            if (cur === C.EMPTY && Math.random() < 0.55) {
+              setCell(x, y, C.WATER);
+            } else if (cur === C.SOIL) {
+              setCell(x, y, C.WET_SOIL);
+            }
+            break;
+          case 'tool:nutrient':
+            if (cur === C.SOIL || cur === C.WET_SOIL || cur === C.EMPTY) {
+              setCell(x, y, C.NUTRIENT_SOIL, 125);
+            }
+            break;
+          case 'tool:soil':
+            setCell(x, y, C.SOIL);
+            break;
+          case 'tool:stone':
+            setCell(x, y, C.STONE);
+            break;
+          case 'tool:erase':
+            setCell(x, y, C.EMPTY);
+            break;
         }
       }
     }
@@ -114,8 +227,11 @@
 
   function seedScene(mode) {
     sim.grid.fill(C.EMPTY);
+    sim.energy.fill(0);
     sim.lifeTrail.fill(0);
     sim.tick = 0;
+    sim.dayPhase = 0.22;
+    sim.popHistory = [];
 
     if (mode === 'terrarium') {
       const groundBase = Math.floor(H * 0.72);
@@ -123,19 +239,27 @@
         const wave = Math.round(Math.sin(x * 0.12) * 3 + Math.cos(x * 0.05) * 2);
         const topY = Math.min(H - 5, Math.max(8, groundBase + wave));
         for (let y = topY; y < H; y++) {
-          setCell(x, y, y > H - 4 ? C.STONE : C.SOIL);
+          if (y > H - 4) setCell(x, y, C.STONE);
+          else if (y === topY && x % 3 === 0) setCell(x, y, C.NUTRIENT_SOIL, 110);
+          else setCell(x, y, C.SOIL);
         }
         if (wave >= 2) {
           setCell(x, topY - 1, C.WATER);
           setCell(x, topY - 2, C.WATER);
           setCell(x, topY, C.WET_SOIL);
-        } else if (x % 8 === 0) {
+        } else if (x % 4 === 0) {
           setCell(x, topY - 1, C.PLANT);
-          setCell(x, topY, C.WET_SOIL);
+          setCell(x, topY - 2, C.PLANT);
+          setCell(x, topY, C.NUTRIENT_SOIL, 115);
         }
       }
-      for (let i = 0; i < 8; i++) {
-        setCell(Math.floor(((i + 1) * W) / 9), Math.max(6, groundBase - 12 - (i % 4) * 3), C.CREATURE);
+      // Initial herbivores
+      for (let i = 0; i < 10; i++) {
+        setCell(Math.floor(((i + 1) * W) / 11), Math.max(6, groundBase - 7 - (i % 3) * 2), C.HERBIVORE, 125);
+      }
+      // Initial predators
+      for (let i = 0; i < 3; i++) {
+        setCell(Math.floor(((i + 1) * W) / 4), Math.max(6, groundBase - 14), C.PREDATOR, 145);
       }
     } else if (mode === 'life') {
       stampGlider(14, 12);
@@ -149,7 +273,6 @@
         }
       }
     } else {
-      // Falling Sand sandbox
       const floorY = Math.floor(H * 0.84);
       for (let x = 8; x < W - 8; x++) setCell(x, floorY, C.STONE);
       for (let y = floorY - 12; y < floorY; y++) {
@@ -161,19 +284,15 @@
         setCell(x, floorY - 2, C.PLANT);
         setCell(x, floorY - 3, C.PLANT);
       }
-      paint(Math.floor(W * 0.2), Math.floor(H * 0.32), C.SAND, 6);
-      paint(Math.floor(W * 0.5), Math.floor(H * 0.28), C.WATER, 5);
+      applyBrush(Math.floor(W * 0.2), Math.floor(H * 0.32), C.SAND, 6);
+      applyBrush(Math.floor(W * 0.5), Math.floor(H * 0.28), C.WATER, 5);
     }
+
+    samplePopulation();
   }
 
   function stampGlider(gx, gy) {
-    const pts = [
-      [1, 0],
-      [2, 1],
-      [0, 2],
-      [1, 2],
-      [2, 2],
-    ];
+    const pts = [[1, 0], [2, 1], [0, 2], [1, 2], [2, 2]];
     for (const [dx, dy] of pts) {
       setCell(gx + dx, gy + dy, C.LIFE_ALIVE);
       if (inBounds(gx + dx, gy + dy)) sim.lifeTrail[idx(gx + dx, gy + dy)] = 255;
@@ -196,12 +315,131 @@
     }
   }
 
+  // ================= POPULATION METRICS & SNAPSHOTS =================
+  function computePopulation() {
+    let flora = 0;
+    let herb = 0;
+    let pred = 0;
+    let nut = 0;
+    let decomp = 0;
+    let alive = 0;
+    for (let i = 0; i < sim.grid.length; i++) {
+      const c = sim.grid[i];
+      if (c === C.PLANT || c === C.FLOWER) flora++;
+      else if (c === C.HERBIVORE) herb++;
+      else if (c === C.PREDATOR) pred++;
+      else if (c === C.NUTRIENT_SOIL) nut++;
+      else if (c === C.DECOMPOSER) decomp++;
+      else if (c === C.LIFE_ALIVE) alive++;
+    }
+    return { flora, herb, pred, nut, decomp, alive };
+  }
+
+  function samplePopulation() {
+    const counts = computePopulation();
+    sim.popHistory.push(counts);
+    if (sim.popHistory.length > POP_HISTORY_LEN) {
+      sim.popHistory.shift();
+    }
+    return counts;
+  }
+
+  function uint8ToBase64(arr) {
+    let binary = '';
+    const chunk = 0x4000;
+    for (let i = 0; i < arr.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, Array.from(arr.subarray(i, i + chunk)));
+    }
+    return btoa(binary);
+  }
+
+  function base64ToUint8(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      out[i] = bin.charCodeAt(i);
+    }
+    return out;
+  }
+
+  function saveSnapshotToStorage() {
+    try {
+      const payload = {
+        version: 1,
+        savedAt: new Date().toISOString(),
+        mode: sim.mode,
+        width: W,
+        height: H,
+        tick: sim.tick,
+        dayPhase: sim.dayPhase,
+        dayMode: sim.dayMode,
+        climate: sim.climate,
+        gridB64: uint8ToBase64(sim.grid),
+        energyB64: uint8ToBase64(sim.energy),
+      };
+      localStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(payload));
+      showEcoToast(`Snapshot do EcoSim salvo (Tick #${sim.tick}).`);
+    } catch (err) {
+      showEcoToast(`Erro ao salvar snapshot: ${err.message}`, true);
+    }
+  }
+
+  function loadSnapshotFromStorage() {
+    try {
+      const raw = localStorage.getItem(SNAPSHOT_STORAGE_KEY);
+      if (!raw) {
+        showEcoToast('Nenhum snapshot salvo encontrado no navegador.', true);
+        return;
+      }
+      const snap = JSON.parse(raw);
+      if (!snap || snap.width !== W || snap.height !== H || !snap.gridB64) {
+        showEcoToast('Snapshot incompatível ou corrompido.', true);
+        return;
+      }
+      const g = base64ToUint8(snap.gridB64);
+      const e = snap.energyB64 ? base64ToUint8(snap.energyB64) : new Uint8Array(W * H);
+      if (g.length !== sim.grid.length) {
+        showEcoToast('Tamanho de grade do snapshot inválido.', true);
+        return;
+      }
+      sim.mode = snap.mode || 'terrarium';
+      sim.tick = Number(snap.tick) || 0;
+      sim.dayPhase = typeof snap.dayPhase === 'number' ? snap.dayPhase : 0.22;
+      sim.dayMode = snap.dayMode || 'auto';
+      if (snap.climate) sim.climate = { ...sim.climate, ...snap.climate };
+      sim.grid.set(g);
+      sim.energy.set(e);
+      sim.popHistory = [];
+      samplePopulation();
+
+      if (sim.rootEl) {
+        sim.rootEl.querySelectorAll('[data-eco-mode]').forEach((t) => {
+          t.classList.toggle('is-active', t.dataset.ecoMode === sim.mode);
+        });
+        const daySel = sim.rootEl.querySelector('#eco-day-mode');
+        if (daySel) daySel.value = sim.dayMode;
+        renderPaletteButtons();
+      }
+      renderFrame();
+      showEcoToast(`Snapshot carregado (Tick #${sim.tick}).`);
+    } catch (err) {
+      showEcoToast(`Falha ao carregar snapshot: ${err.message}`, true);
+    }
+  }
+
   // ================= SIMULATION STEPS =================
   function stepSim() {
     sim.tick += 1;
+    if (sim.mode === 'terrarium' && sim.dayMode === 'auto') {
+      sim.dayPhase = (sim.dayPhase + 1 / DAY_CYCLE_TICKS) % 1;
+    }
     if (sim.mode === 'life') stepLife();
     else if (sim.mode === 'sand') stepSand();
     else stepTerrarium();
+
+    if (sim.tick % 4 === 0) {
+      samplePopulation();
+    }
   }
 
   function stepLife() {
@@ -230,8 +468,19 @@
     sim.grid = next;
   }
 
+  function moveOrganism(fromX, fromY, toX, toY, updated) {
+    const fi = idx(fromX, fromY);
+    const ti = idx(toX, toY);
+    sim.grid[ti] = sim.grid[fi];
+    sim.energy[ti] = sim.energy[fi];
+    sim.grid[fi] = C.EMPTY;
+    sim.energy[fi] = 0;
+    updated[ti] = 1;
+  }
+
   function stepTerrarium() {
     const { isRaining, precipitationMm, temperatureC } = sim.climate;
+    const dayNow = isDaytime();
     const updated = new Uint8Array(W * H);
 
     // Raindrops from Weather Monitor
@@ -243,9 +492,12 @@
       }
     }
 
-    const evapRate = temperatureC > 30 ? 0.032 : temperatureC > 25 ? 0.007 : 0.0015;
-    const growthBoost =
-      temperatureC < 8 ? 0.004 : temperatureC > 35 ? 0.006 : isRaining ? 0.065 : 0.025;
+    const sunlight = dayNow ? 1.0 : 0.18;
+    const baseEvap = temperatureC > 30 ? 0.032 : temperatureC > 25 ? 0.007 : 0.0015;
+    const evapRate = baseEvap * (dayNow ? 1.0 : 0.35);
+    const baseGrowth =
+      temperatureC < 8 ? 0.004 : temperatureC > 35 ? 0.006 : isRaining ? 0.068 : 0.028;
+    const growthBoost = baseGrowth * sunlight;
 
     for (let y = H - 1; y >= 0; y--) {
       const ltr = (sim.tick + y) % 2 === 0;
@@ -273,6 +525,11 @@
               if (Math.random() < 0.35) sim.grid[i] = C.EMPTY;
               continue;
             }
+            if (below === C.NUTRIENT_SOIL) {
+              sim.energy[idx(x, y + 1)] = Math.min(200, (sim.energy[idx(x, y + 1)] || 60) + 12);
+              if (Math.random() < 0.45) sim.grid[i] = C.EMPTY;
+              continue;
+            }
           }
           const dir = Math.random() < 0.5 ? -1 : 1;
           for (const d of [dir, -dir]) {
@@ -288,15 +545,30 @@
           if (inBounds(x + dx, y) && getCell(x + dx, y) === C.SOIL && Math.random() < 0.08) {
             sim.grid[idx(x + dx, y)] = C.WET_SOIL;
           }
-          if (y > 0 && getCell(x, y - 1) === C.EMPTY && Math.random() < growthBoost * 0.22) {
+          if (y > 0 && getCell(x, y - 1) === C.EMPTY && Math.random() < growthBoost * 0.2) {
             sim.grid[idx(x, y - 1)] = C.PLANT;
             updated[idx(x, y - 1)] = 1;
           }
-          if (!isRaining && temperatureC > 29 && Math.random() < 0.012) {
+          if (!isRaining && temperatureC > 29 && dayNow && Math.random() < 0.012) {
             sim.grid[i] = C.SOIL;
           }
+        } else if (cell === C.NUTRIENT_SOIL) {
+          const nut = sim.energy[i] || 60;
+          if (y > 0 && getCell(x, y - 1) === C.EMPTY && Math.random() < growthBoost * 0.72) {
+            sim.grid[idx(x, y - 1)] = C.PLANT;
+            updated[idx(x, y - 1)] = 1;
+            const rem = Math.max(0, nut - 18);
+            sim.energy[i] = rem;
+            if (rem <= 8) sim.grid[i] = C.WET_SOIL;
+          }
+          const dx = Math.random() < 0.5 ? -1 : 1;
+          if (nut > 50 && inBounds(x + dx, y) && getCell(x + dx, y) === C.WET_SOIL && Math.random() < 0.025) {
+            setCell(x + dx, y, C.NUTRIENT_SOIL, 55);
+          }
         } else if (cell === C.PLANT) {
-          if (y > 4 && getCell(x, y - 1) === C.EMPTY && Math.random() < growthBoost) {
+          const below = y + 1 < H ? getCell(x, y + 1) : C.STONE;
+          const fertile = below === C.NUTRIENT_SOIL ? 1.85 : 1.0;
+          if (y > 4 && getCell(x, y - 1) === C.EMPTY && Math.random() < growthBoost * fertile) {
             const stem =
               (getCell(x, y + 1) === C.PLANT ? 1 : 0) +
               (getCell(x, y + 2) === C.PLANT ? 1 : 0) +
@@ -304,23 +576,135 @@
             if (stem < 3) {
               sim.grid[idx(x, y - 1)] = C.PLANT;
               updated[idx(x, y - 1)] = 1;
-            } else if (temperatureC >= 14 && temperatureC <= 31 && Math.random() < 0.32) {
+            } else if (dayNow && temperatureC >= 12 && temperatureC <= 32 && Math.random() < 0.4) {
               sim.grid[idx(x, y - 1)] = C.FLOWER;
               updated[idx(x, y - 1)] = 1;
             }
           }
-        } else if (cell === C.CREATURE) {
-          const moveChance = temperatureC < 8 ? 0.25 : 0.78;
-          if (Math.random() < moveChance) {
-            const dx = Math.floor(Math.random() * 3) - 1;
-            const dy = Math.floor(Math.random() * 3) - 1;
+        } else if (cell === C.DECOMPOSER) {
+          const timer = (sim.energy[i] || 22) - 1;
+          sim.energy[i] = Math.max(0, timer);
+          if (y + 1 < H) {
+            const below = getCell(x, y + 1);
+            if (below === C.EMPTY || below === C.WATER) {
+              sim.grid[idx(x, y + 1)] = C.DECOMPOSER;
+              sim.energy[idx(x, y + 1)] = sim.energy[i];
+              sim.grid[i] = below === C.WATER ? C.WATER : C.EMPTY;
+              sim.energy[i] = 0;
+              updated[idx(x, y + 1)] = 1;
+              continue;
+            }
+            if (timer <= 0) {
+              if (below === C.SOIL || below === C.WET_SOIL || below === C.NUTRIENT_SOIL) {
+                setCell(x, y + 1, C.NUTRIENT_SOIL, 130);
+                for (const dx of [-1, 1]) {
+                  if (inBounds(x + dx, y + 1)) {
+                    const nb = getCell(x + dx, y + 1);
+                    if (nb === C.SOIL || nb === C.WET_SOIL) setCell(x + dx, y + 1, C.NUTRIENT_SOIL, 95);
+                  }
+                }
+              }
+              sim.grid[i] = C.EMPTY;
+              sim.energy[i] = 0;
+            }
+          } else if (timer <= 0) {
+            sim.grid[i] = C.NUTRIENT_SOIL;
+            sim.energy[i] = 100;
+          }
+        } else if (cell === C.HERBIVORE) {
+          const e = (sim.energy[i] || 80) - (dayNow ? 1 : 0.45);
+          if (e <= 0) {
+            setCell(x, y, C.DECOMPOSER, 24);
+            updated[i] = 1;
+            continue;
+          }
+          sim.energy[i] = Math.min(250, Math.round(e));
+          const activeChance = temperatureC < 8 ? 0.22 : dayNow ? 0.82 : 0.36;
+          if (Math.random() > activeChance) continue;
+
+          let ate = false;
+          for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1]]) {
             const nx = x + dx;
             const ny = y + dy;
-            if (inBounds(nx, ny) && getCell(nx, ny) === C.EMPTY) {
-              sim.grid[idx(nx, ny)] = C.CREATURE;
-              sim.grid[i] = C.EMPTY;
-              updated[idx(nx, ny)] = 1;
+            if (!inBounds(nx, ny)) continue;
+            const target = getCell(nx, ny);
+            if (target === C.PLANT || target === C.FLOWER) {
+              sim.energy[i] = Math.min(240, sim.energy[i] + (target === C.FLOWER ? 55 : 36));
+              sim.grid[idx(nx, ny)] = C.EMPTY;
+              moveOrganism(x, y, nx, ny, updated);
+              if (sim.energy[idx(nx, ny)] > 170) {
+                sim.energy[idx(nx, ny)] = 95;
+                setCell(x, y, C.HERBIVORE, 90);
+                updated[i] = 1;
+              }
+              ate = true;
+              break;
             }
+          }
+          if (ate) continue;
+
+          const dx = Math.floor(Math.random() * 3) - 1;
+          const dy = Math.random() < 0.45 ? 1 : Math.floor(Math.random() * 3) - 1;
+          const nx = x + dx;
+          const ny = y + dy;
+          if (inBounds(nx, ny) && getCell(nx, ny) === C.EMPTY) {
+            moveOrganism(x, y, nx, ny, updated);
+          }
+        } else if (cell === C.PREDATOR) {
+          const e = (sim.energy[i] || 100) - (dayNow ? 0.7 : 1.1);
+          if (e <= 0) {
+            setCell(x, y, C.DECOMPOSER, 30);
+            updated[i] = 1;
+            continue;
+          }
+          sim.energy[i] = Math.min(250, Math.round(e));
+          const huntChance = temperatureC < 6 ? 0.3 : dayNow ? 0.58 : 0.92;
+          if (Math.random() > huntChance) continue;
+
+          let hunted = false;
+          for (let dy = -1; dy <= 1 && !hunted; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              if (dx === 0 && dy === 0) continue;
+              const nx = x + dx;
+              const ny = y + dy;
+              if (inBounds(nx, ny) && getCell(nx, ny) === C.HERBIVORE) {
+                sim.energy[i] = Math.min(245, sim.energy[i] + 85);
+                sim.grid[idx(nx, ny)] = C.EMPTY;
+                sim.energy[idx(nx, ny)] = 0;
+                moveOrganism(x, y, nx, ny, updated);
+                if (sim.energy[idx(nx, ny)] > 195) {
+                  sim.energy[idx(nx, ny)] = 110;
+                  setCell(x, y, C.PREDATOR, 105);
+                  updated[i] = 1;
+                }
+                hunted = true;
+                break;
+              }
+            }
+          }
+          if (hunted) continue;
+
+          let stepDx = Math.floor(Math.random() * 3) - 1;
+          let stepDy = Math.floor(Math.random() * 3) - 1;
+          let bestDist = 99;
+          for (let sy = -5; sy <= 5; sy++) {
+            for (let sx = -5; sx <= 5; sx++) {
+              const tx = x + sx;
+              const ty = y + sy;
+              if (inBounds(tx, ty) && getCell(tx, ty) === C.HERBIVORE) {
+                const d = Math.abs(sx) + Math.abs(sy);
+                if (d < bestDist) {
+                  bestDist = d;
+                  stepDx = Math.sign(sx);
+                  stepDy = Math.sign(sy);
+                }
+              }
+            }
+          }
+          const nx = x + stepDx;
+          const ny = y + stepDy;
+          if (inBounds(nx, ny) && getCell(nx, ny) === C.EMPTY) {
+            moveOrganism(x, y, nx, ny, updated);
           }
         }
       }
@@ -445,24 +829,92 @@
     }
   }
 
-  // ================= CANVAS RENDERER =================
+  // ================= CANVAS RENDERER & POPULATION MINI-CHART =================
   const offscreen = document.createElement('canvas');
   offscreen.width = W;
   offscreen.height = H;
   const offCtx = offscreen.getContext('2d');
   const imgData = offCtx.createImageData(W, H);
 
+  function renderPopulationChart() {
+    if (!sim.chartCanvas || !sim.windowOpen) return;
+    const ctx = sim.chartCanvas.getContext('2d');
+    const cw = sim.chartCanvas.width;
+    const ch = sim.chartCanvas.height;
+    ctx.fillStyle = '#070a07';
+    ctx.fillRect(0, 0, cw, ch);
+
+    // Grid guide line
+    ctx.strokeStyle = 'rgba(84, 217, 48, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, ch / 2);
+    ctx.lineTo(cw, ch / 2);
+    ctx.stroke();
+
+    const hist = sim.popHistory;
+    if (hist.length < 2) return;
+
+    const series =
+      sim.mode === 'terrarium'
+        ? [
+            { key: 'nut', color: '#10b981', scale: 1 },
+            { key: 'flora', color: '#54D930', scale: 1 },
+            { key: 'herb', color: '#F2E8D5', scale: 4 },
+            { key: 'pred', color: '#F25430', scale: 8 },
+          ]
+        : [{ key: 'alive', color: '#54D930', scale: 1 }];
+
+    let maxVal = 12;
+    for (const pt of hist) {
+      for (const s of series) {
+        const v = (pt[s.key] || 0) * s.scale;
+        if (v > maxVal) maxVal = v;
+      }
+    }
+
+    for (const s of series) {
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let i = 0; i < hist.length; i++) {
+        const x = (i / (POP_HISTORY_LEN - 1)) * cw;
+        const val = (hist[i][s.key] || 0) * s.scale;
+        const y = ch - 2 - (val / maxVal) * (ch - 5);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    const last = hist[hist.length - 1];
+    const statsEl = sim.rootEl?.querySelector('#eco-pop-legend');
+    if (statsEl && last) {
+      if (sim.mode === 'terrarium') {
+        statsEl.innerHTML =
+          `<span style="color:#10b981">NUT:${last.nut}</span> ` +
+          `<span style="color:#54D930">FLORA:${last.flora}</span> ` +
+          `<span style="color:#F2E8D5">HERB:${last.herb}</span> ` +
+          `<span style="color:#F25430">PRED:${last.pred}</span>`;
+      } else {
+        statsEl.innerHTML = `<span style="color:#54D930">CÉLULAS:${last.alive}</span>`;
+      }
+    }
+  }
+
   function renderFrame() {
     const buf = imgData.data;
-    const isNightTerrarium = sim.mode === 'terrarium' && !sim.climate.isDay;
+    const dayNow = isDaytime();
+    const isNightTerrarium = sim.mode === 'terrarium' && !dayNow;
+    const isDusk = sim.mode === 'terrarium' && sim.dayMode === 'auto' && sim.dayPhase >= 0.48 && sim.dayPhase < 0.62;
     const isCold = sim.mode === 'terrarium' && sim.climate.temperatureC < 8;
 
     for (let i = 0; i < W * H; i++) {
       const c = sim.grid[i];
       const p = i * 4;
-      let r = 9;
-      let g = 13;
-      let b = 10;
+      let r = 10;
+      let g = 16;
+      let b = 12;
 
       if (c === C.EMPTY) {
         if (sim.mode === 'life') {
@@ -471,34 +923,46 @@
             r = 5;
             g = Math.round((trail / 255) * 145);
             b = Math.round((trail / 255) * 210);
+          } else {
+            r = 8; g = 11; b = 9;
           }
+        } else if (isDusk) {
+          r = 26; g = 16; b = 22;
         } else if (isNightTerrarium) {
-          r = 6;
-          g = 10;
-          b = 18;
+          r = 6; g = 9; b = 19;
+          // Subtle twinkling stars in upper sky
+          if (i < W * 22 && ((i * 2654435761) >>> 0) % 197 === 0) {
+            r = 160; g = 190; b = 220;
+          }
         } else if (isCold) {
-          r = 12;
-          g = 20;
-          b = 26;
+          r = 13; g = 22; b = 28;
+        } else if (sim.mode === 'terrarium') {
+          r = 11; g = 20; b = 17;
         }
       } else if (c === C.SOIL) {
         r = 132; g = 92; b = 56;
       } else if (c === C.WET_SOIL) {
         r = 76; g = 52; b = 34;
+      } else if (c === C.NUTRIENT_SOIL) {
+        r = 34; g = 118; b = 84;
       } else if (c === C.STONE) {
         r = 88; g = 102; b = 90;
       } else if (c === C.WATER) {
         r = 5; g = 175; b = 242;
       } else if (c === C.PLANT) {
-        r = 84; g = 217; b = 48;
+        r = dayNow ? 84 : 52; g = dayNow ? 217 : 158; b = 48;
       } else if (c === C.FLOWER) {
         r = 242; g = 160; b = 61;
-      } else if (c === C.CREATURE) {
+      } else if (c === C.HERBIVORE) {
         if (isNightTerrarium) {
-          r = 255; g = 244; b = 120;
+          r = 242; g = 232; b = 140;
         } else {
           r = 242; g = 232; b = 213;
         }
+      } else if (c === C.PREDATOR) {
+        r = 242; g = isNightTerrarium ? 105 : 84; b = 48;
+      } else if (c === C.DECOMPOSER) {
+        r = 156; g = 96; b = 180;
       } else if (c === C.SAND) {
         r = 242; g = 182; b = 78;
       } else if (c === C.FIRE) {
@@ -529,17 +993,19 @@
       wCtx.drawImage(offscreen, 0, 0, sim.wallpaperCanvas.width, sim.wallpaperCanvas.height);
     }
 
-    if (sim.rootEl && sim.tick % 8 === 0) {
+    if (sim.rootEl && sim.tick % 4 === 0) {
       const tickEl = sim.rootEl.querySelector('#eco-tick');
-      if (tickEl) tickEl.textContent = `TICK #${sim.tick}`;
+      if (tickEl) {
+        const phaseIcon = dayNow ? '☀ DIA' : '☾ NOITE';
+        tickEl.textContent = sim.mode === 'terrarium' ? `TICK #${sim.tick} · ${phaseIcon}` : `TICK #${sim.tick}`;
+      }
+      renderPopulationChart();
     }
   }
 
   function loop(now) {
-    // Pause automatically when browser tab is hidden to keep CPU near zero
     if (document.visibilityState === 'visible' && (sim.windowOpen || sim.pinnedWallpaper)) {
-      // Gentle throttled rate when only running as wallpaper
-      const baseMs = sim.mode === 'life' ? 110 : 52;
+      const baseMs = sim.mode === 'life' ? 110 : 54;
       const intervalMs = sim.windowOpen ? baseMs / sim.speed : Math.max(75, baseMs / Math.min(sim.speed, 1.5));
       if (sim.running && now - sim.lastStepAt >= intervalMs) {
         sim.lastStepAt = now;
@@ -578,7 +1044,7 @@
 
     const pinBtn = sim.rootEl?.querySelector('#eco-btn-wallpaper');
     if (pinBtn) {
-      pinBtn.textContent = pinned ? '× Desafixar Papel de Parede' : '▣ Fixar como Papel de Parede';
+      pinBtn.textContent = pinned ? '× Desafixar Papel de Parede' : '▣ Papel de Parede';
       pinBtn.classList.toggle('btn--danger', pinned);
       pinBtn.classList.toggle('btn--pqc', !pinned);
     }
@@ -612,7 +1078,7 @@
     const el = sim.rootEl?.querySelector('#eco-climate-pill');
     if (!el) return;
     const c = sim.climate;
-    const icon = c.isRaining ? '🌧' : c.isDay ? '☀' : '☾';
+    const icon = c.isRaining ? '🌧' : isDaytime() ? '☀' : '☾';
     el.textContent = `CLIMA: ${icon} ${Math.round(c.temperatureC)}°C${c.isRaining ? ' · CHUVA' : ''}`;
   }
 
@@ -638,7 +1104,6 @@
       palEl.appendChild(btn);
     }
 
-    // Extra pattern stamps for Conway's Game of Life
     if (sim.mode === 'life') {
       const btnGlider = document.createElement('button');
       btnGlider.type = 'button';
@@ -671,17 +1136,24 @@
             <button type="button" class="ecosim-tab" data-eco-mode="life">2. Game of Life</button>
             <button type="button" class="ecosim-tab" data-eco-mode="sand">3. Falling Sand</button>
           </div>
-          <span class="ecosim-climate-pill" id="eco-climate-pill" title="Sincronizado com o Monitor Climático Open-Meteo">CLIMA: ☀ 23°C</span>
+          <div class="ecosim-topbar__right">
+            <select id="eco-day-mode" class="os-mini-btn" title="Ciclo Dia/Noite do Terrário">
+              <option value="auto" selected>☀/☾ Ciclo Auto</option>
+              <option value="day">☀ Fixar Dia</option>
+              <option value="night">☾ Fixar Noite</option>
+            </select>
+            <span class="ecosim-climate-pill" id="eco-climate-pill" title="Sincronizado com o Monitor Climático Open-Meteo">CLIMA: ☀ 23°C</span>
+          </div>
         </div>
 
         <div class="ecosim-toolbar">
           <div class="ecosim-palette" id="eco-palette"></div>
           <div class="ecosim-controls">
-            <select id="eco-brush-size" class="os-mini-btn" title="Tamanho do pincel">
-              <option value="0">Pincel 1x</option>
-              <option value="1">Pincel 2x</option>
-              <option value="2" selected>Pincel 3x</option>
-              <option value="4">Pincel 5x</option>
+            <select id="eco-brush-size" class="os-mini-btn" title="Tamanho do pincel (Modo Deus)">
+              <option value="0">1x</option>
+              <option value="1">2x</option>
+              <option value="2" selected>3x</option>
+              <option value="4">5x</option>
             </select>
             <select id="eco-speed" class="os-mini-btn" title="Velocidade dos ticks">
               <option value="0.5">0.5x</option>
@@ -697,13 +1169,21 @@
         </div>
 
         <div class="ecosim-footer">
-          <span class="mono" id="eco-tick">TICK #0</span>
+          <div class="ecosim-chart-block">
+            <canvas class="ecosim-pop-chart" id="eco-pop-chart" width="168" height="34" title="Gráfico de população em tempo real"></canvas>
+            <div class="ecosim-pop-meta mono">
+              <span id="eco-tick">TICK #0 · ☀ DIA</span>
+              <span id="eco-pop-legend">NUT:0 FLORA:0 HERB:0 PRED:0</span>
+            </div>
+          </div>
           <div class="ecosim-footer__actions">
             <button type="button" class="btn btn--sm btn--primary" id="eco-btn-toggle">⏸ Pausar</button>
-            <button type="button" class="btn btn--sm" id="eco-btn-step" title="Avançar 1 tick">⏭ Step</button>
-            <button type="button" class="btn btn--sm" id="eco-btn-seed" title="Ressemear cena padrão">↻ Ressemear</button>
-            <button type="button" class="btn btn--sm" id="eco-btn-clear">⌫ Limpar</button>
-            <button type="button" class="btn btn--sm btn--pqc" id="eco-btn-wallpaper">▣ Fixar como Papel de Parede</button>
+            <button type="button" class="btn btn--sm" id="eco-btn-step" title="Avançar 1 tick">⏭</button>
+            <button type="button" class="btn btn--sm" id="eco-btn-seed" title="Ressemear cena padrão">↻</button>
+            <button type="button" class="btn btn--sm" id="eco-btn-clear" title="Limpar grade">⌫</button>
+            <button type="button" class="btn btn--sm" id="eco-btn-save" title="Salvar snapshot no localStorage">💾 Salvar</button>
+            <button type="button" class="btn btn--sm" id="eco-btn-load" title="Carregar último snapshot salvo">📂 Carregar</button>
+            <button type="button" class="btn btn--sm btn--pqc" id="eco-btn-wallpaper">▣ Papel de Parede</button>
           </div>
         </div>
       </div>
@@ -711,8 +1191,8 @@
 
     sim.rootEl = container;
     sim.windowCanvas = container.querySelector('#ecosim-canvas');
+    sim.chartCanvas = container.querySelector('#eco-pop-chart');
 
-    // Mode tabs
     container.querySelectorAll('[data-eco-mode]').forEach((tab) => {
       tab.addEventListener('click', () => {
         sim.mode = tab.dataset.ecoMode;
@@ -722,10 +1202,15 @@
         seedScene(sim.mode);
         renderPaletteButtons();
         renderFrame();
+        renderPopulationChart();
       });
     });
 
-    // Brush & speed controls
+    container.querySelector('#eco-day-mode')?.addEventListener('change', (ev) => {
+      sim.dayMode = ev.target.value;
+      updateClimateBadge();
+      renderFrame();
+    });
     container.querySelector('#eco-brush-size')?.addEventListener('change', (ev) => {
       sim.brushRadius = Number.parseInt(ev.target.value, 10) || 0;
     });
@@ -733,7 +1218,6 @@
       sim.speed = Number.parseFloat(ev.target.value) || 1;
     });
 
-    // Playback buttons
     const toggleBtn = container.querySelector('#eco-btn-toggle');
     toggleBtn?.addEventListener('click', () => {
       sim.running = !sim.running;
@@ -743,28 +1227,36 @@
       sim.running = false;
       if (toggleBtn) toggleBtn.textContent = '▶ Rodar';
       stepSim();
+      samplePopulation();
       renderFrame();
+      renderPopulationChart();
     });
     container.querySelector('#eco-btn-seed')?.addEventListener('click', () => {
       seedScene(sim.mode);
       renderFrame();
+      renderPopulationChart();
     });
     container.querySelector('#eco-btn-clear')?.addEventListener('click', () => {
       sim.grid.fill(C.EMPTY);
+      sim.energy.fill(0);
       sim.lifeTrail.fill(0);
+      sim.popHistory = [];
+      samplePopulation();
       renderFrame();
+      renderPopulationChart();
     });
+    container.querySelector('#eco-btn-save')?.addEventListener('click', saveSnapshotToStorage);
+    container.querySelector('#eco-btn-load')?.addEventListener('click', loadSnapshotFromStorage);
     container.querySelector('#eco-btn-wallpaper')?.addEventListener('click', () => {
       setWallpaperPinned(!sim.pinnedWallpaper);
     });
 
-    // Pointer painting on canvas
     let painting = false;
     const paintAtPointer = (ev) => {
       const rect = sim.windowCanvas.getBoundingClientRect();
       const gx = Math.floor(((ev.clientX - rect.left) / rect.width) * W);
       const gy = Math.floor(((ev.clientY - rect.top) / rect.height) * H);
-      paint(gx, gy, sim.brushMat, sim.brushRadius);
+      applyBrush(gx, gy, sim.brushMat, sim.brushRadius);
       renderFrame();
     };
 
@@ -783,6 +1275,7 @@
     renderPaletteButtons();
     updateClimateBadge();
     renderFrame();
+    renderPopulationChart();
     ensureLoop();
   }
 
@@ -793,28 +1286,32 @@
       title: 'EcoSim // Terrários & Autômatos',
       shortTitle: 'EcoSim',
       icon: '❖',
-      tag: 'SIMULAÇÃO',
+      tag: 'ECOSISTEMA',
       accent: '#54D930',
-      width: 820,
-      height: 580,
+      width: 860,
+      height: 610,
       persistent: true,
-      mount: mountEcoSimWindow,
+      mount: (bodyEl) => {
+        if (!sim.rootEl) {
+          seedScene(sim.mode);
+          mountEcoSimWindow(bodyEl);
+        }
+      },
     });
     renderFrame();
+    renderPopulationChart();
     ensureLoop();
   }
 
   function init() {
-    seedScene('terrarium');
     OS.registerNativeApp?.('ecosim', openEcoSimApp);
 
-    // Subscribe to real-time climate events from Weather Monitor
     OS.bus?.on('weather:updated', (weather) => {
       if (!weather) return;
       sim.climate = {
-        temperatureC: weather.temperatureC,
+        temperatureC: weather.temperatureC ?? 23,
         isRaining: Boolean(weather.isRaining),
-        precipitationMm: weather.precipitationMm || 0,
+        precipitationMm: weather.precipitationMm ?? 0,
         isDay: weather.isDay !== false,
         label: weather.label || '',
         city: weather.city || '',
@@ -822,15 +1319,10 @@
       updateClimateBadge();
     });
 
-    if (OS.currentWeather) {
-      sim.climate = {
-        ...sim.climate,
-        temperatureC: OS.currentWeather.temperatureC,
-        isRaining: Boolean(OS.currentWeather.isRaining),
-        precipitationMm: OS.currentWeather.precipitationMm || 0,
-        isDay: OS.currentWeather.isDay !== false,
-      };
-    }
+    OS.bus?.on('wm:changed', (list) => {
+      const win = (list || []).find((w) => w.id === 'ecosim');
+      sim.windowOpen = Boolean(win && !win.minimized);
+    });
   }
 
   if (document.readyState === 'loading') {
