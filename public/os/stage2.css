@@ -282,6 +282,8 @@
   border: 1px solid var(--border-strong);
   cursor: crosshair;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
   background: #090d0a;
 }
 
@@ -332,15 +334,29 @@
   flex-wrap: wrap;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 768px) {
   .weather-metrics {
     grid-template-columns: repeat(2, 1fr);
   }
   .weather-hero {
     grid-template-columns: 1fr;
   }
+  .ecosim-topbar,
+  .ecosim-toolbar,
+  .ecosim-footer {
+    padding: 6px 8px;
+  }
+  .ecosim-palette {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    max-width: 100%;
+    padding-bottom: 2px;
+  }
+  .eco-mat-btn {
+    flex-shrink: 0;
+  }
   .ecosim-pop-chart {
-    width: 120px;
+    width: 116px;
     height: 30px;
   }
 }

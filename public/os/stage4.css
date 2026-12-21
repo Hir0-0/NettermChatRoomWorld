@@ -303,14 +303,24 @@
   color: var(--danger);
 }
 
-@media (max-width: 720px) {
+@media (max-width: 768px) {
   .px-workspace,
   .dd-app,
   .tel-top,
   .lab-grid {
     grid-template-columns: 1fr;
   }
+  .px-canvas {
+    width: min(240px, calc(100vw - 56px));
+    height: min(240px, calc(100vw - 56px));
+    user-select: none;
+    -webkit-user-select: none;
+  }
   .tel-metrics-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .synth-track {
+    grid-template-columns: 54px repeat(8, 1fr);
+    gap: 3px;
   }
 }

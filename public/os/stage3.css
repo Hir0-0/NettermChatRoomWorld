@@ -434,10 +434,20 @@
   flex-wrap: wrap;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 768px) {
   .gh-body,
   .zine-app,
   .zine-editor-split {
     grid-template-columns: 1fr;
+  }
+  .gh-auth-bar input,
+  .gh-auth-bar__pat {
+    min-width: 0;
+    width: 100%;
+  }
+  .gh-repos-pane {
+    max-height: 180px;
+    border-right: none;
+    border-bottom: 1px solid var(--border-strong);
   }
 }

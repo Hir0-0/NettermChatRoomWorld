@@ -231,6 +231,46 @@
       '<span class="desktop-icon__cat mono">NOVA URL</span>';
     addBtn.addEventListener('click', () => openInstallModal());
     grid.appendChild(addBtn);
+
+    // Mobile-only quick actions shown inside the dedicated Mobile Shell "Apps / Menu" screen
+    const mobileTools = [
+      {
+        icon: '📱',
+        label: 'Wi-Fi / QR',
+        cat: 'CONECTAR',
+        accent: '#54D930',
+        onClick: () => openWifiModal(),
+      },
+      {
+        icon: '◐',
+        label: 'Tema',
+        cat: 'DARK/CREME',
+        accent: '#05AFF2',
+        onClick: () => $('btn-theme-toggle')?.click(),
+      },
+      {
+        icon: '▦',
+        label: 'CRT',
+        cat: 'SCANLINES',
+        accent: '#F2A03D',
+        onClick: () => {
+          const isOn = document.documentElement.getAttribute('data-crt') !== 'off';
+          applyCrtSetting(!isOn);
+        },
+      },
+    ];
+    for (const tool of mobileTools) {
+      const mBtn = document.createElement('button');
+      mBtn.type = 'button';
+      mBtn.className = 'desktop-icon desktop-icon--mobile-only';
+      mBtn.style.setProperty('--icon-accent', tool.accent);
+      mBtn.innerHTML =
+        `<span class="desktop-icon__glyph">${tool.icon}</span>` +
+        `<span class="desktop-icon__label">${tool.label}</span>` +
+        `<span class="desktop-icon__cat mono">${tool.cat}</span>`;
+      mBtn.addEventListener('click', tool.onClick);
+      grid.appendChild(mBtn);
+    }
   }
 
   // ================= TASKBAR WINDOWS & COMMS STATUS =================
@@ -489,9 +529,9 @@
     $('modal-wifi-connect')?.classList.remove('is-open');
   }
 
-  // ================= RESPONSIVE MOBILE MODE (< 768px) =================
+  // ================= DEDICATED MOBILE SHELL (<= 768px) =================
   function isMobileViewport() {
-    return window.innerWidth < 768;
+    return window.innerWidth <= 768;
   }
 
   function showMobileFilesPanel() {

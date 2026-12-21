@@ -100,7 +100,7 @@ describe('Wi-Fi Mirroring, QR Code, Multi-Device Chat & File Exchange', () => {
     expect(stateJson.peers.some((p) => p.nick === 'CelularHiro' && p.deviceType === 'mobile')).toBe(true);
     expect(stateJson.messages.map((m) => m.senderNick)).toEqual(['HiroPC', 'CelularHiro']);
 
-    // 3. Upload file from phone -> immediate binary download on PC
+    // 3. Upload file via JSON -> immediate binary download via canonical GET /api/wifi/files/:id
     const originalPayload = Buffer.from('Foto tirada no celular -> PC via Wi-Fi Bridge!', 'utf8');
     const upRes = await fetch(`${addr.url}/api/wifi/files`, {
       method: 'POST',
@@ -120,11 +120,82 @@ describe('Wi-Fi Mirroring, QR Code, Multi-Device Chat & File Exchange', () => {
     };
     expect(upRes.status).toBe(201);
     expect(upJson.file.sizeBytes).toBe(originalPayload.length);
+    expect(upJson.file.downloadUrl).toBe(`/api/wifi/files/${encodeURIComponent(upJson.file.id)}`);
 
     const dlRes = await fetch(`${addr.url}${upJson.file.downloadUrl}`);
     expect(dlRes.status).toBe(200);
+    expect(dlRes.headers.get('content-disposition')).toContain('attachment');
     const downloadedBuf = Buffer.from(await dlRes.arrayBuffer());
     expect(downloadedBuf.equals(originalPayload)).toBe(true);
+
+    // 4. Raw binary image upload (18 MiB — verifies >16 MiB and <=25 MiB works without silent truncation)
+    const largeImage = Buffer.alloc(18 * 1024 * 1024, 0xab);
+    largeImage[0] = 0x89;
+    largeImage[1] = 0x50;
+    largeImage[2] = 0x4e;
+    largeImage[3] = 0x47;
+    const rawUp = await fetch(`${addr.url}/api/wifi/files`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'image/png',
+        'X-File-Name': encodeURIComponent('foto-alta-res.png'),
+        'X-File-Mime': 'image/png',
+        'X-Sender-Nick': 'CelularHiro',
+        'X-Client-Id': 'mob-1',
+        'X-Device-Type': 'mobile',
+      },
+      body: largeImage,
+    });
+    const rawJson = (await rawUp.json()) as {
+      ok: boolean;
+      file: { id: string; isImage: boolean; previewUrl: string; downloadUrl: string; sizeBytes: number };
+    };
+    expect(rawUp.status).toBe(201);
+    expect(rawJson.file.isImage).toBe(true);
+    expect(rawJson.file.sizeBytes).toBe(largeImage.length);
+
+    const inlineRes = await fetch(`${addr.url}${rawJson.file.previewUrl}`);
+    expect(inlineRes.status).toBe(200);
+    expect(inlineRes.headers.get('content-type')).toBe('image/png');
+    expect(inlineRes.headers.get('content-disposition')).toContain('inline');
+    expect((await inlineRes.arrayBuffer()).byteLength).toBe(largeImage.length);
+
+    // 5. Real-time SSE broadcast of EcoSim interactions between devices
+    const sseAbort = new AbortController();
+    cleanups.push(async () => sseAbort.abort());
+    const sseRes = await fetch(`${addr.url}/api/events?clientId=pc-observer`, {
+      signal: sseAbort.signal,
+    });
+    expect(sseRes.status).toBe(200);
+    const reader = sseRes.body!.getReader();
+    const decoder = new TextDecoder();
+
+    // Read initial chunks (state_snapshot + wifi_state)
+    await reader.read();
+
+    // Send live EcoSim paint_batch from mobile device
+    const ecoActionRes = await fetch(`${addr.url}/api/wifi/ecosim/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clientId: 'mob-1',
+        kind: 'paint_batch',
+        mode: 'terrarium',
+        points: [{ cx: 12, cy: 14, mat: 'tool:plant', radius: 2 }],
+      }),
+    });
+    expect(ecoActionRes.status).toBe(200);
+
+    // Confirm PC observer receives ecosim_event live over SSE
+    let sseBuffer = '';
+    for (let i = 0; i < 6 && !sseBuffer.includes('ecosim_event'); i++) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      sseBuffer += decoder.decode(chunk.value, { stream: true });
+    }
+    expect(sseBuffer).toContain('"type":"ecosim_event"');
+    expect(sseBuffer).toContain('"tool:plant"');
+    sseAbort.abort();
   });
 });
 

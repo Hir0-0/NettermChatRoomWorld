@@ -8,6 +8,7 @@
 
   const OS = (window.CyberdeckOS = window.CyberdeckOS || {});
   const TASKBAR_HEIGHT = 44;
+  const MOBILE_BREAKPOINT = 768;
   const MIN_W = 420;
   const MIN_H = 300;
 
@@ -16,6 +17,20 @@
 
   /** @type {Map<string, any>} */
   const windows = new Map();
+
+  function isMobileShell() {
+    return window.innerWidth <= MOBILE_BREAKPOINT;
+  }
+
+  function syncMobileShellClass() {
+    const mobile = isMobileShell();
+    document.body.classList.toggle('is-mobile-shell', mobile);
+    if (!mobile) {
+      for (const w of windows.values()) {
+        w.el.classList.remove('is-mobile-hidden');
+      }
+    }
+  }
 
   function getLayer() {
     return document.getElementById('os-windows-layer');
@@ -39,6 +54,7 @@
 
   function applyRect(win, rect) {
     win.rect = rect;
+    if (isMobileShell()) return;
     win.el.style.left = `${rect.x}px`;
     win.el.style.top = `${rect.y}px`;
     win.el.style.width = `${rect.w}px`;
@@ -57,6 +73,7 @@
     const titlebar = win.el.querySelector('.os-win__titlebar');
     if (titlebar) {
       titlebar.addEventListener('pointerdown', (ev) => {
+        if (isMobileShell()) return; // Floating drag disabled in dedicated Mobile Shell
         if (ev.target.closest('button')) return;
         wm.focus(win.id);
         if (win.maximized) return;
@@ -88,18 +105,19 @@
       });
 
       titlebar.addEventListener('dblclick', (ev) => {
+        if (isMobileShell()) return;
         if (ev.target.closest('button')) return;
         wm.toggleMaximize(win.id);
       });
     }
 
     win.el.addEventListener('pointerdown', () => {
-      wm.focus(win.id);
+      if (!isMobileShell()) wm.focus(win.id);
     });
 
     win.el.querySelectorAll('[data-resize]').forEach((handle) => {
       handle.addEventListener('pointerdown', (ev) => {
-        if (win.maximized) return;
+        if (isMobileShell() || win.maximized) return;
         ev.preventDefault();
         ev.stopPropagation();
         wm.focus(win.id);
@@ -154,7 +172,7 @@
     });
     win.el.querySelector('[data-win-action="max"]')?.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      wm.toggleMaximize(win.id);
+      if (!isMobileShell()) wm.toggleMaximize(win.id);
     });
     win.el.querySelector('[data-win-action="close"]')?.addEventListener('click', (ev) => {
       ev.stopPropagation();
@@ -492,12 +510,19 @@
       const win = windows.get(id);
       if (!win || !win.open) return;
       win.minimized = false;
-      win.el.classList.remove('is-minimized');
+      win.el.classList.remove('is-minimized', 'is-mobile-hidden');
       win.zIndex = ++zCounter;
       win.el.style.zIndex = String(win.zIndex);
 
+      const mobile = isMobileShell();
       for (const other of windows.values()) {
-        other.el.classList.toggle('is-focused', other.id === id);
+        const isTarget = other.id === id;
+        other.el.classList.toggle('is-focused', isTarget);
+        if (mobile) {
+          other.el.classList.toggle('is-mobile-hidden', !isTarget);
+        } else {
+          other.el.classList.remove('is-mobile-hidden');
+        }
       }
       emitChange();
     },
@@ -683,6 +708,8 @@
   }
 
   window.addEventListener('resize', () => {
+    syncMobileShellClass();
+    if (isMobileShell()) return;
     for (const win of windows.values()) {
       if (win.open && !win.maximized) {
         applyRect(win, clampRect(win.rect.x, win.rect.y, win.rect.w, win.rect.h));
@@ -690,5 +717,12 @@
     }
   });
 
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', syncMobileShellClass);
+  } else {
+    syncMobileShellClass();
+  }
+
+  wm.isMobileShell = isMobileShell;
   OS.wm = wm;
 })();

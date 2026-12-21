@@ -65,6 +65,9 @@
 
   const MY_CLIENT_ID = getOrCreateClientId();
   const MY_DEVICE_TYPE = detectDeviceType();
+  window.CyberdeckOS = window.CyberdeckOS || {};
+  window.CyberdeckOS.clientId = MY_CLIENT_ID;
+  window.CyberdeckOS.getLocalNick = () => getActiveDeviceProfile().nick;
 
   const state = {
     snapshot: null,
@@ -72,6 +75,7 @@
     wifiPeers: [],
     wifiFiles: [],
     seenWifiMsgIds: new Set(),
+    seenWifiFileIds: new Set(),
     selectedConnMode: 'server',
     selectedProfileColor: 'green',
     selectedProfileAvatar: MY_DEVICE_TYPE === 'mobile' ? '📱' : 'ヒロ',
@@ -1010,7 +1014,11 @@
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   }
 
+  const MAX_WIFI_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MiB
+
   function appendWifiFileMessage(fileInfo) {
+    if (!fileInfo || (fileInfo.id && state.seenWifiFileIds.has(fileInfo.id))) return;
+    if (fileInfo.id) state.seenWifiFileIds.add(fileInfo.id);
     hideWelcomeIfNeeded();
     const isSelf = fileInfo.senderClientId === MY_CLIENT_ID;
     const row = document.createElement('div');
@@ -1029,11 +1037,32 @@
     nick.textContent = fileInfo.senderNick;
     const tag = document.createElement('span');
     tag.className = 'msg-lock';
-    tag.textContent = 'ARQUIVO WI-FI';
+    tag.textContent = fileInfo.isImage ? 'IMAGEM WI-FI' : 'ARQUIVO WI-FI';
     const time = document.createElement('span');
     time.className = 'msg-time mono';
     time.textContent = formatTime(fileInfo.uploadedAt);
     head.append(av, nick, tag, time);
+
+    card.appendChild(head);
+
+    // Inline image preview when the shared file is an image
+    const isImg = Boolean(fileInfo.isImage || (fileInfo.mimeType || '').startsWith('image/'));
+    if (isImg) {
+      const previewSrc = fileInfo.previewUrl || `${fileInfo.downloadUrl}?inline=1`;
+      const previewWrap = document.createElement('a');
+      previewWrap.className = 'wifi-file-preview-wrap';
+      previewWrap.href = fileInfo.downloadUrl;
+      previewWrap.setAttribute('download', fileInfo.fileName);
+      previewWrap.title = `Clique para baixar ${fileInfo.fileName}`;
+
+      const img = document.createElement('img');
+      img.className = 'wifi-file-preview';
+      img.src = previewSrc;
+      img.alt = fileInfo.fileName;
+      img.loading = 'lazy';
+      previewWrap.appendChild(img);
+      card.appendChild(previewWrap);
+    }
 
     const body = document.createElement('div');
     body.className = 'wifi-file-msg-body';
@@ -1051,10 +1080,10 @@
     dlBtn.className = 'btn btn--primary btn--sm';
     dlBtn.href = fileInfo.downloadUrl;
     dlBtn.setAttribute('download', fileInfo.fileName);
-    dlBtn.textContent = '⇩ Baixar Agora';
+    dlBtn.textContent = '⇩ Baixar';
 
     body.append(meta, dlBtn);
-    card.append(head, body);
+    card.appendChild(body);
     row.appendChild(card);
     elFeed.appendChild(row);
     scrollToBottom();
@@ -1064,6 +1093,11 @@
     state.wifiFiles = Array.isArray(files) ? files : [];
     const badge = $('side-wifi-files-badge');
     if (badge) badge.textContent = String(state.wifiFiles.length);
+    const mobBadge = $('mob-files-badge');
+    if (mobBadge) {
+      mobBadge.textContent = String(state.wifiFiles.length);
+      mobBadge.classList.toggle('is-hidden', state.wifiFiles.length === 0);
+    }
 
     const list = $('wifi-files-list');
     if (!list) return;
@@ -1072,7 +1106,7 @@
     if (state.wifiFiles.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'wifi-files-empty mono';
-      empty.textContent = 'Nenhum arquivo compartilhado na rede Wi-Fi ainda. Clique em "⇧ Enviar Arquivo" acima para transferir entre PC e Celular.';
+      empty.textContent = 'Nenhum arquivo compartilhado na rede Wi-Fi ainda. Clique em "⇧ Enviar Arquivo" acima para transferir até 25 MB entre PC e Celular.';
       list.appendChild(empty);
       return;
     }
@@ -1080,6 +1114,19 @@
     for (const f of state.wifiFiles) {
       const row = document.createElement('div');
       row.className = 'wifi-file-row';
+
+      const leftWrap = document.createElement('div');
+      leftWrap.className = 'wifi-file-row__left';
+
+      const isImg = Boolean(f.isImage || (f.mimeType || '').startsWith('image/'));
+      if (isImg) {
+        const thumb = document.createElement('img');
+        thumb.className = 'wifi-file-thumb';
+        thumb.src = f.previewUrl || `${f.downloadUrl}?inline=1`;
+        thumb.alt = f.fileName;
+        thumb.loading = 'lazy';
+        leftWrap.appendChild(thumb);
+      }
 
       const info = document.createElement('div');
       info.className = 'wifi-file-row__info';
@@ -1089,6 +1136,7 @@
       sub.className = 'mono';
       sub.textContent = `${f.deviceType === 'mobile' ? '📱' : '💻'} ${f.senderNick} · ${formatBytes(f.sizeBytes)} · ${formatTime(f.uploadedAt)}`;
       info.append(title, sub);
+      leftWrap.appendChild(info);
 
       const actions = document.createElement('div');
       actions.className = 'wifi-file-row__actions';
@@ -1115,38 +1163,63 @@
       });
 
       actions.append(dl, del);
-      row.append(info, actions);
+      row.append(leftWrap, actions);
       list.appendChild(row);
     }
   }
 
   async function sendEncryptedFile(file) {
+    if (!file) return;
+    if (file.size > MAX_WIFI_UPLOAD_BYTES) {
+      showToast(`Arquivo muito grande (${formatBytes(file.size)}). Limite máximo: 25 MB.`, true);
+      return;
+    }
+
     const prof = getActiveDeviceProfile();
+    elProgressBanner.classList.remove('is-hidden');
+    elProgressLabel.textContent = `Enviando Wi-Fi: ${file.name} (${formatBytes(file.size)})`;
+    elProgressPct.textContent = '...';
+    elProgressFill.style.width = '45%';
+
     try {
-      const dataB64 = await fileToBase64(file);
-
-      // Always share on local Wi-Fi Bridge so PC <-> Celular can download immediately
-      const wifiRes = await apiPost('/api/wifi/files', {
-        fileName: file.name,
-        mimeType: file.type || 'application/octet-stream',
-        dataB64,
-        senderNick: prof.nick,
-        senderClientId: MY_CLIENT_ID,
-        deviceType: MY_DEVICE_TYPE,
+      // Raw binary upload directly to POST /api/wifi/files (supports up to 25 MB without base64 bloat)
+      const res = await fetch('/api/wifi/files', {
+        method: 'POST',
+        headers: {
+          'Content-Type': file.type || 'application/octet-stream',
+          'X-File-Name': encodeURIComponent(file.name),
+          'X-File-Mime': encodeURIComponent(file.type || 'application/octet-stream'),
+          'X-Sender-Nick': encodeURIComponent(prof.nick),
+          'X-Client-Id': encodeURIComponent(MY_CLIENT_ID),
+          'X-Device-Type': encodeURIComponent(MY_DEVICE_TYPE),
+        },
+        body: file,
       });
-      if (wifiRes.files) renderWifiFilesPanel(wifiRes.files);
+      const wifiRes = await res.json();
+      if (!res.ok || !wifiRes.ok) {
+        throw new Error(wifiRes.error || `Erro HTTP ${res.status} ao enviar arquivo`);
+      }
 
-      // Also transmit over active TCP / P2P E2EE session when connected
-      if (state.snapshot?.connection?.connected) {
+      elProgressPct.textContent = '100%';
+      elProgressFill.style.width = '100%';
+      setTimeout(() => elProgressBanner.classList.add('is-hidden'), 900);
+
+      if (wifiRes.files) renderWifiFilesPanel(wifiRes.files);
+      if (wifiRes.file) appendWifiFileMessage(wifiRes.file);
+
+      // Also transmit over active TCP / P2P E2EE session when connected (up to 15 MB)
+      if (state.snapshot?.connection?.connected && file.size <= 15 * 1024 * 1024) {
+        const dataB64 = await fileToBase64(file);
         await apiPost('/api/file/send', {
           fileName: file.name,
           dataB64,
         });
         showToast(`Arquivo "${file.name}" enviado (E2EE TCP + Wi-Fi Download).`);
       } else {
-        showToast(`Arquivo "${file.name}" disponível para download imediato no Wi-Fi.`);
+        showToast(`Arquivo "${file.name}" enviado para todos os dispositivos Wi-Fi!`);
       }
     } catch (err) {
+      elProgressBanner.classList.add('is-hidden');
       showToast(err.message, true);
     }
   }
@@ -1353,6 +1426,11 @@
   }
 
   function connectEventStream() {
+    if (state.eventSource) {
+      try {
+        state.eventSource.close();
+      } catch {}
+    }
     const es = new EventSource(`/api/events?clientId=${encodeURIComponent(MY_CLIENT_ID)}`);
     state.eventSource = es;
 
@@ -1369,6 +1447,14 @@
             renderWifiFilesPanel(ev.files || []);
             if (Array.isArray(ev.messages)) {
               for (const m of ev.messages) renderWifiChatMessage(m);
+            }
+            if (Array.isArray(ev.files) && ev.files.length > 0) {
+              // Render previously uploaded Wi-Fi files chronologically in Comms
+              const chrono = [...ev.files].reverse();
+              for (const f of chrono) appendWifiFileMessage(f);
+            }
+            if (ev.ecosimSync) {
+              window.CyberdeckOS?.bus?.emit('ecosim:remote-sync', ev.ecosimSync);
             }
             if (state.snapshot) applySnapshot(state.snapshot);
             break;
@@ -1396,6 +1482,11 @@
             break;
           case 'wifi_files_updated':
             renderWifiFilesPanel(ev.files || []);
+            break;
+          case 'ecosim_event':
+            if (ev.event) {
+              window.CyberdeckOS?.bus?.emit('ecosim:remote', ev.event);
+            }
             break;
           case 'chat':
             appendChatMessage(ev);
@@ -1432,6 +1523,32 @@
       } catch {}
     };
   }
+
+  // Resync Wi-Fi chat, files & EcoSim when a smartphone wakes up or returns to tab
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState !== 'visible') return;
+    try {
+      void syncWifiPresence();
+      const res = await fetch('/api/wifi/state');
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        if (Array.isArray(data.peers)) {
+          state.wifiPeers = data.peers;
+          window.CyberdeckOS?.bus?.emit('wifi:peers', data.peers);
+        }
+        if (Array.isArray(data.files)) {
+          renderWifiFilesPanel(data.files);
+          for (const f of [...data.files].reverse()) appendWifiFileMessage(f);
+        }
+        if (Array.isArray(data.messages)) {
+          for (const m of data.messages) renderWifiChatMessage(m);
+        }
+        if (data.ecosimSync) {
+          window.CyberdeckOS?.bus?.emit('ecosim:remote-sync', data.ecosimSync);
+        }
+      }
+    } catch {}
+  });
 
   async function bootstrap() {
     syncThemeButton();

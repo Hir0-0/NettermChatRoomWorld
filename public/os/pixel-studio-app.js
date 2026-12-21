@@ -217,8 +217,28 @@
         }),
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error || 'Falha ao enviar figurinha');
-      toast('Figurinha criada no PixelLab enviada no Comms (E2EE)!');
+      if (res.ok && data.ok) {
+        toast('Figurinha criada no PixelLab enviada no Comms (E2EE)!');
+        return;
+      }
+
+      // Fallback to Wi-Fi Bridge broadcast when TCP room is not connected
+      const wifiRes = await fetch('/api/wifi/sticker', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientId: OS.clientId || 'pixellab',
+          senderNick: OS.getLocalNick?.() || 'PixelLab',
+          deviceType: window.innerWidth <= 768 ? 'mobile' : 'pc',
+          fileName: st.importedName || 'pixel-art.png',
+          dataB64: pngB64,
+          width: st.asciiWidth,
+          mode: st.asciiMode,
+        }),
+      });
+      const wifiData = await wifiRes.json();
+      if (!wifiRes.ok || !wifiData.ok) throw new Error(wifiData.error || data.error || 'Falha ao enviar figurinha');
+      toast('Figurinha criada no PixelLab enviada via Wi-Fi no Comms!');
     } catch (err) {
       toast(err.message, true);
     }
@@ -321,11 +341,12 @@
     });
     swWrap.appendChild(picker);
 
-    // Canvas drawing
-    let drawing = false;
+    // Canvas drawing with precision PointerEvents (touch + mouse)
+    let activePointerId = null;
     const paintAt = (ev) => {
       if (st.sourceMode !== 'pixel') return;
       const rect = st.canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
       const x = Math.floor(((ev.clientX - rect.left) / rect.width) * st.gridSize);
       const y = Math.floor(((ev.clientY - rect.top) / rect.height) * st.gridSize);
       if (x < 0 || x >= st.gridSize || y < 0 || y >= st.gridSize) return;
@@ -339,16 +360,24 @@
     };
 
     st.canvas.addEventListener('pointerdown', (ev) => {
-      drawing = true;
+      ev.preventDefault();
+      activePointerId = ev.pointerId;
       st.canvas.setPointerCapture?.(ev.pointerId);
       paintAt(ev);
     });
     st.canvas.addEventListener('pointermove', (ev) => {
-      if (drawing) paintAt(ev);
+      if (activePointerId !== ev.pointerId) return;
+      ev.preventDefault();
+      paintAt(ev);
     });
-    window.addEventListener('pointerup', () => {
-      drawing = false;
-    });
+    const endDraw = (ev) => {
+      if (activePointerId !== null && (ev.pointerId === undefined || activePointerId === ev.pointerId)) {
+        activePointerId = null;
+      }
+    };
+    st.canvas.addEventListener('pointerup', endDraw);
+    st.canvas.addEventListener('pointercancel', endDraw);
+    window.addEventListener('pointerup', endDraw);
 
     // Mode tabs
     container.querySelectorAll('[data-px-mode]').forEach((btn) => {

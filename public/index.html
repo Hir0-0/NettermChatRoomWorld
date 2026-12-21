@@ -285,27 +285,23 @@
       <div class="wifi-files-list" id="wifi-files-list"></div>
     </section>
 
-    <!-- Navegação Mobile Automática (< 768px) -->
+    <!-- Navegação Mobile Dedicada (<= 768px) -->
     <nav class="os-mobile-nav" id="os-mobile-nav" aria-label="Navegação Mobile do Cyberdeck">
       <button type="button" class="mob-nav-btn is-active" data-mob-tab="comms">
         <span>⇄</span>
         <small>Comms</small>
       </button>
       <button type="button" class="mob-nav-btn" data-mob-tab="files">
-        <span>⇧</span>
+        <span class="mob-nav-icon-wrap">⇧<em class="mob-nav-badge is-hidden" id="mob-files-badge">0</em></span>
         <small>Arquivos</small>
       </button>
       <button type="button" class="mob-nav-btn" data-mob-tab="ecosim">
         <span>❖</span>
-        <small>EcoSim</small>
+        <small>Ecossim</small>
       </button>
       <button type="button" class="mob-nav-btn" data-mob-tab="apps">
         <span>⌘</span>
-        <small>Apps</small>
-      </button>
-      <button type="button" class="mob-nav-btn" data-mob-tab="wifi">
-        <span>📱</span>
-        <small>Wi-Fi</small>
+        <small>Apps / Menu</small>
       </button>
     </nav>
 

@@ -21,7 +21,11 @@ import type { TelemetryProvider } from '../telemetry/telemetry-provider.js';
 import type { OpenMeteoProvider } from '../weather/open-meteo-provider.js';
 import { buildLanDiscoverySnapshot, type LanInterfaceInfo } from '../network/lan-discovery.js';
 import { generateQrCodeSvg } from '../network/qr-generator.js';
-import { WifiBridgeStore } from '../network/wifi-bridge-store.js';
+import {
+  MAX_WIFI_FILE_BYTES,
+  WifiBridgeStore,
+  type WifiEcoSimAction,
+} from '../network/wifi-bridge-store.js';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -33,7 +37,8 @@ const MIME_TYPES: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
 };
 
-const MAX_API_BODY_BYTES = 16 * 1024 * 1024; // 16 MiB for encrypted file/image transfers
+// 38 MiB accommodates 25 MiB binary files even when base64-encoded inside JSON (~33.4 MiB)
+const MAX_API_BODY_BYTES = 38 * 1024 * 1024;
 
 function sendJson(res: http.ServerResponse, status: number, payload: unknown): void {
   const body = JSON.stringify(payload);
@@ -44,29 +49,33 @@ function sendJson(res: http.ServerResponse, status: number, payload: unknown): v
   res.end(body);
 }
 
-async function readJsonBody<T>(req: http.IncomingMessage): Promise<T> {
+async function readRawBody(req: http.IncomingMessage, maxBytes: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let total = 0;
     req.on('data', (chunk: Buffer) => {
       total += chunk.length;
-      if (total > MAX_API_BODY_BYTES) {
-        reject(new Error('Payload excedeu o limite maximo de 16 MB'));
+      if (total > maxBytes) {
+        const mb = Math.round(maxBytes / (1024 * 1024));
+        reject(new Error(`Arquivo excedeu o limite maximo de ${mb} MB`));
         req.destroy();
         return;
       }
       chunks.push(chunk);
     });
-    req.on('end', () => {
-      try {
-        const text = Buffer.concat(chunks).toString('utf8');
-        resolve((text ? JSON.parse(text) : {}) as T);
-      } catch {
-        reject(new Error('JSON invalido no corpo da requisicao'));
-      }
-    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
+}
+
+async function readJsonBody<T>(req: http.IncomingMessage): Promise<T> {
+  const raw = await readRawBody(req, MAX_API_BODY_BYTES);
+  try {
+    const text = raw.toString('utf8');
+    return (text ? JSON.parse(text) : {}) as T;
+  } catch {
+    throw new Error('JSON invalido no corpo da requisicao');
+  }
 }
 
 export class HttpUiServer {
@@ -85,6 +94,7 @@ export class HttpUiServer {
   private server: http.Server | null = null;
   private boundPort = 0;
   private readonly sseClients = new Set<http.ServerResponse>();
+  private sseHeartbeatTimer: NodeJS.Timeout | null = null;
   private readonly onUiEvent: (event: unknown) => void;
 
   constructor(deps: {
@@ -158,6 +168,16 @@ export class HttpUiServer {
     interfaces: readonly LanInterfaceInfo[];
   }> {
     this.controller.on('ui-event', this.onUiEvent);
+    if (!this.sseHeartbeatTimer) {
+      this.sseHeartbeatTimer = setInterval(() => {
+        for (const client of this.sseClients) {
+          if (!client.writableEnded) {
+            client.write(': keepalive\n\n');
+          }
+        }
+      }, 25_000);
+      this.sseHeartbeatTimer.unref();
+    }
 
     return new Promise((resolve, reject) => {
       const server = http.createServer((req, res) => {
@@ -174,6 +194,10 @@ export class HttpUiServer {
   }
 
   async stop(): Promise<void> {
+    if (this.sseHeartbeatTimer) {
+      clearInterval(this.sseHeartbeatTimer);
+      this.sseHeartbeatTimer = null;
+    }
     this.controller.off('ui-event', this.onUiEvent);
     for (const res of this.sseClients) {
       if (!res.writableEnded) res.end();
@@ -200,6 +224,7 @@ export class HttpUiServer {
           'Content-Type': 'text/event-stream; charset=utf-8',
           'Cache-Control': 'no-cache, no-transform',
           Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
         });
         res.write(
           `data: ${JSON.stringify({ type: 'state_snapshot', snapshot: this.controller.getSnapshot() })}\n\n`,
@@ -210,6 +235,7 @@ export class HttpUiServer {
             peers: this.wifiBridge.listPeers(),
             messages: this.wifiBridge.listMessages(),
             files: this.wifiBridge.listFiles(),
+            ecosimSync: this.wifiBridge.getLatestEcoSimSync(),
           })}\n\n`,
         );
         this.sseClients.add(res);
@@ -244,13 +270,14 @@ export class HttpUiServer {
         return;
       }
 
-      // Wi-Fi Multi-Device Bridge (PC <-> Smartphone chat, presence & instant files)
+      // Wi-Fi Multi-Device Bridge (PC <-> Smartphone chat, presence, files & live EcoSim sync)
       if (method === 'GET' && pathname === '/api/wifi/state') {
         sendJson(res, 200, {
           ok: true,
           peers: this.wifiBridge.listPeers(),
           messages: this.wifiBridge.listMessages(),
           files: this.wifiBridge.listFiles(),
+          ecosimSync: this.wifiBridge.getLatestEcoSimSync(),
         });
         return;
       }
@@ -364,28 +391,80 @@ export class HttpUiServer {
         return;
       }
 
+      // Real-time EcoSim cross-device interaction relay (PC <-> Mobile live sync)
+      if (method === 'POST' && pathname === '/api/wifi/ecosim/action') {
+        const body = await readJsonBody<Partial<WifiEcoSimAction>>(req);
+        const recorded = this.wifiBridge.recordEcoSimAction(body);
+        if (!recorded.ok) {
+          sendJson(res, 400, { ok: false, error: recorded.error.message });
+          return;
+        }
+        this.broadcastSse({
+          type: 'ecosim_event',
+          event: recorded.value,
+        });
+        sendJson(res, 200, { ok: true, event: recorded.value });
+        return;
+      }
+
       if (method === 'GET' && pathname === '/api/wifi/files') {
         sendJson(res, 200, { ok: true, files: this.wifiBridge.listFiles() });
         return;
       }
 
       if (method === 'POST' && pathname === '/api/wifi/files') {
-        const body = await readJsonBody<{
-          fileName?: string;
-          mimeType?: string;
-          dataB64?: string;
-          senderNick?: string;
-          senderClientId?: string;
-          deviceType?: string;
-        }>(req);
-        const added = this.wifiBridge.addFile({
-          fileName: body.fileName ?? '',
-          mimeType: body.mimeType,
-          dataB64: body.dataB64 ?? '',
-          senderNick: body.senderNick,
-          senderClientId: body.senderClientId,
-          deviceType: body.deviceType,
-        });
+        const contentType = String(req.headers['content-type'] ?? '').toLowerCase();
+        let added;
+
+        if (contentType.includes('application/json')) {
+          const body = await readJsonBody<{
+            fileName?: string;
+            mimeType?: string;
+            dataB64?: string;
+            senderNick?: string;
+            senderClientId?: string;
+            deviceType?: string;
+          }>(req);
+          added = this.wifiBridge.addFile({
+            fileName: body.fileName ?? '',
+            mimeType: body.mimeType,
+            dataB64: body.dataB64 ?? '',
+            senderNick: body.senderNick,
+            senderClientId: body.senderClientId,
+            deviceType: body.deviceType,
+          });
+        } else {
+          // Direct raw binary upload up to 25 MiB (zero base64 overhead, ideal for mobile)
+          const rawData = await readRawBody(req, MAX_WIFI_FILE_BYTES);
+          const decodeHeader = (h: string | string[] | undefined): string => {
+            const val = typeof h === 'string' ? h : Array.isArray(h) ? h[0] ?? '' : '';
+            try {
+              return decodeURIComponent(val);
+            } catch {
+              return val;
+            }
+          };
+          const fileName =
+            decodeHeader(req.headers['x-file-name']) ||
+            urlObj.searchParams.get('name') ||
+            `arquivo_${Date.now()}.bin`;
+          const mimeType =
+            decodeHeader(req.headers['x-file-mime']) ||
+            (contentType && !contentType.startsWith('text/plain') ? contentType.split(';')[0] : undefined);
+          const senderNick = decodeHeader(req.headers['x-sender-nick']) || undefined;
+          const senderClientId = decodeHeader(req.headers['x-client-id']) || undefined;
+          const deviceType = decodeHeader(req.headers['x-device-type']) || undefined;
+
+          added = this.wifiBridge.addFileBuffer({
+            fileName,
+            mimeType,
+            data: rawData,
+            senderNick,
+            senderClientId,
+            deviceType,
+          });
+        }
+
         if (!added.ok) {
           sendJson(res, 400, { ok: false, error: added.error.message });
           return;
@@ -399,24 +478,30 @@ export class HttpUiServer {
         return;
       }
 
-      if (
-        method === 'GET' &&
-        pathname.startsWith('/api/wifi/files/') &&
-        pathname.endsWith('/download')
-      ) {
-        const fileId = decodeURIComponent(
-          pathname.slice('/api/wifi/files/'.length, -'/download'.length),
-        );
+      // Download route: supports both canonical GET /api/wifi/files/:id and legacy /api/wifi/files/:id/download
+      if (method === 'GET' && pathname.startsWith('/api/wifi/files/')) {
+        const rest = pathname.slice('/api/wifi/files/'.length);
+        const rawId = rest.endsWith('/download') ? rest.slice(0, -'/download'.length) : rest;
+        const fileId = decodeURIComponent(rawId);
+        if (!fileId || fileId.includes('/')) {
+          sendJson(res, 404, { ok: false, error: 'Arquivo Wi-Fi nao encontrado.' });
+          return;
+        }
         const found = this.wifiBridge.getFileForDownload(fileId);
         if (!found.ok) {
           sendJson(res, 404, { ok: false, error: found.error.message });
           return;
         }
+        const inlinePreview = urlObj.searchParams.get('inline') === '1' && found.value.summary.isImage;
         const safeAsciiName = found.value.summary.fileName.replace(/["\\\r\n]/g, '_');
+        const disposition = inlinePreview
+          ? `inline; filename="${safeAsciiName}"`
+          : `attachment; filename="${safeAsciiName}"; filename*=UTF-8''${encodeURIComponent(found.value.summary.fileName)}`;
         res.writeHead(200, {
           'Content-Type': found.value.summary.mimeType || 'application/octet-stream',
           'Content-Length': String(found.value.data.length),
-          'Content-Disposition': `attachment; filename="${safeAsciiName}"; filename*=UTF-8''${encodeURIComponent(found.value.summary.fileName)}`,
+          'Content-Disposition': disposition,
+          'X-Content-Type-Options': 'nosniff',
           'Cache-Control': 'no-store',
         });
         res.end(found.value.data);

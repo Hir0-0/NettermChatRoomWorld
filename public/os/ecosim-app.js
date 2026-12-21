@@ -1082,6 +1082,184 @@
     el.textContent = `CLIMA: ${icon} ${Math.round(c.temperatureC)}°C${c.isRaining ? ' · CHUVA' : ''}`;
   }
 
+  // ================= REAL-TIME CROSS-DEVICE SYNC (PC <-> MOBILE SSE) =================
+  const syncNet = {
+    pendingPoints: [],
+    flushTimer: null,
+  };
+
+  function getClientId() {
+    if (OS.clientId) return OS.clientId;
+    try {
+      return sessionStorage.getItem('cyberdeck_wifi_client_id') || 'eco-local';
+    } catch {
+      return 'eco-local';
+    }
+  }
+
+  function sendEcoSimAction(payload) {
+    try {
+      void fetch('/api/wifi/ecosim/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientId: getClientId(),
+          ...payload,
+        }),
+      });
+    } catch {}
+  }
+
+  function queueRemotePaint(cx, cy, mat, radius) {
+    syncNet.pendingPoints.push({ cx, cy, mat, radius });
+    if (syncNet.pendingPoints.length >= 16) {
+      flushPendingPaints();
+      return;
+    }
+    if (!syncNet.flushTimer) {
+      syncNet.flushTimer = setTimeout(flushPendingPaints, 36);
+    }
+  }
+
+  function flushPendingPaints() {
+    if (syncNet.flushTimer) {
+      clearTimeout(syncNet.flushTimer);
+      syncNet.flushTimer = null;
+    }
+    if (syncNet.pendingPoints.length === 0) return;
+    const batch = syncNet.pendingPoints.splice(0, syncNet.pendingPoints.length);
+    sendEcoSimAction({
+      kind: 'paint_batch',
+      mode: sim.mode,
+      points: batch,
+    });
+  }
+
+  function broadcastFullSync() {
+    sendEcoSimAction({
+      kind: 'sync',
+      mode: sim.mode,
+      dayMode: sim.dayMode,
+      dayPhase: sim.dayPhase,
+      running: sim.running,
+      tick: sim.tick,
+      gridB64: uint8ToBase64(sim.grid),
+      energyB64: uint8ToBase64(sim.energy),
+    });
+  }
+
+  function applyRemoteEcoSimEvent(ev) {
+    if (!ev || ev.clientId === getClientId()) return;
+
+    if (ev.kind === 'paint' && typeof ev.cx === 'number' && typeof ev.cy === 'number') {
+      if (ev.mode && ev.mode !== sim.mode) {
+        sim.mode = ev.mode;
+        syncModeTabsUi();
+      }
+      applyBrush(ev.cx, ev.cy, ev.mat ?? C.PLANT, ev.radius ?? 2);
+      renderFrame();
+      return;
+    }
+
+    if (ev.kind === 'paint_batch' && Array.isArray(ev.points)) {
+      if (ev.mode && ev.mode !== sim.mode) {
+        sim.mode = ev.mode;
+        syncModeTabsUi();
+      }
+      for (const pt of ev.points) {
+        if (typeof pt.cx === 'number' && typeof pt.cy === 'number') {
+          applyBrush(pt.cx, pt.cy, pt.mat ?? C.PLANT, pt.radius ?? 2);
+        }
+      }
+      renderFrame();
+      return;
+    }
+
+    if (ev.kind === 'mode' && ev.mode) {
+      sim.mode = ev.mode;
+      seedScene(sim.mode);
+      syncModeTabsUi();
+      renderFrame();
+      renderPopulationChart();
+      return;
+    }
+
+    if (ev.kind === 'dayMode' && ev.dayMode) {
+      sim.dayMode = ev.dayMode;
+      const daySel = sim.rootEl?.querySelector('#eco-day-mode');
+      if (daySel) daySel.value = sim.dayMode;
+      updateClimateBadge();
+      renderFrame();
+      return;
+    }
+
+    if (ev.kind === 'stamp' && ev.stamp && typeof ev.x === 'number' && typeof ev.y === 'number') {
+      if (ev.stamp === 'glider') stampGlider(ev.x, ev.y);
+      else if (ev.stamp === 'pulsar') stampPulsar(ev.x, ev.y);
+      renderFrame();
+      return;
+    }
+
+    if (ev.kind === 'control' && ev.action) {
+      const toggleBtn = sim.rootEl?.querySelector('#eco-btn-toggle');
+      if (ev.action === 'toggle' && typeof ev.running === 'boolean') {
+        sim.running = ev.running;
+        if (toggleBtn) toggleBtn.textContent = sim.running ? '⏸ Pausar' : '▶ Rodar';
+      } else if (ev.action === 'step') {
+        sim.running = false;
+        if (toggleBtn) toggleBtn.textContent = '▶ Rodar';
+        stepSim();
+        samplePopulation();
+        renderFrame();
+        renderPopulationChart();
+      } else if (ev.action === 'seed') {
+        seedScene(sim.mode);
+        renderFrame();
+        renderPopulationChart();
+      } else if (ev.action === 'clear') {
+        sim.grid.fill(C.EMPTY);
+        sim.energy.fill(0);
+        sim.lifeTrail.fill(0);
+        sim.popHistory = [];
+        samplePopulation();
+        renderFrame();
+        renderPopulationChart();
+      }
+      return;
+    }
+
+    if (ev.kind === 'sync' && ev.gridB64) {
+      try {
+        const g = base64ToUint8(ev.gridB64);
+        if (g.length !== sim.grid.length) return;
+        sim.grid.set(g);
+        if (ev.energyB64) {
+          const e = base64ToUint8(ev.energyB64);
+          if (e.length === sim.energy.length) sim.energy.set(e);
+        }
+        if (ev.mode) sim.mode = ev.mode;
+        if (ev.dayMode) sim.dayMode = ev.dayMode;
+        if (typeof ev.dayPhase === 'number') sim.dayPhase = ev.dayPhase;
+        if (typeof ev.running === 'boolean') sim.running = ev.running;
+        if (typeof ev.tick === 'number') sim.tick = ev.tick;
+        syncModeTabsUi();
+        renderFrame();
+        renderPopulationChart();
+      } catch {}
+    }
+  }
+
+  function syncModeTabsUi() {
+    if (!sim.rootEl) return;
+    sim.rootEl.querySelectorAll('[data-eco-mode]').forEach((t) => {
+      t.classList.toggle('is-active', t.dataset.ecoMode === sim.mode);
+    });
+    const daySel = sim.rootEl.querySelector('#eco-day-mode');
+    if (daySel) daySel.value = sim.dayMode;
+    renderPaletteButtons();
+    updateClimateBadge();
+  }
+
   function renderPaletteButtons() {
     const palEl = sim.rootEl?.querySelector('#eco-palette');
     if (!palEl) return;
@@ -1110,8 +1288,11 @@
       btnGlider.className = 'btn btn--sm';
       btnGlider.textContent = '+ Glider';
       btnGlider.addEventListener('click', () => {
-        stampGlider(Math.floor(Math.random() * (W - 10)) + 4, Math.floor(Math.random() * (H - 10)) + 4);
+        const gx = Math.floor(Math.random() * (W - 10)) + 4;
+        const gy = Math.floor(Math.random() * (H - 10)) + 4;
+        stampGlider(gx, gy);
         renderFrame();
+        sendEcoSimAction({ kind: 'stamp', stamp: 'glider', x: gx, y: gy });
       });
 
       const btnPulsar = document.createElement('button');
@@ -1119,8 +1300,11 @@
       btnPulsar.className = 'btn btn--sm';
       btnPulsar.textContent = '+ Pulsar';
       btnPulsar.addEventListener('click', () => {
-        stampPulsar(Math.floor(W / 2), Math.floor(H / 2));
+        const px = Math.floor(W / 2);
+        const py = Math.floor(H / 2);
+        stampPulsar(px, py);
         renderFrame();
+        sendEcoSimAction({ kind: 'stamp', stamp: 'pulsar', x: px, y: py });
       });
 
       palEl.append(btnGlider, btnPulsar);
@@ -1196,13 +1380,11 @@
     container.querySelectorAll('[data-eco-mode]').forEach((tab) => {
       tab.addEventListener('click', () => {
         sim.mode = tab.dataset.ecoMode;
-        container.querySelectorAll('[data-eco-mode]').forEach((t) => {
-          t.classList.toggle('is-active', t === tab);
-        });
         seedScene(sim.mode);
-        renderPaletteButtons();
+        syncModeTabsUi();
         renderFrame();
         renderPopulationChart();
+        sendEcoSimAction({ kind: 'mode', mode: sim.mode });
       });
     });
 
@@ -1210,6 +1392,7 @@
       sim.dayMode = ev.target.value;
       updateClimateBadge();
       renderFrame();
+      sendEcoSimAction({ kind: 'dayMode', dayMode: sim.dayMode });
     });
     container.querySelector('#eco-brush-size')?.addEventListener('change', (ev) => {
       sim.brushRadius = Number.parseInt(ev.target.value, 10) || 0;
@@ -1222,6 +1405,7 @@
     toggleBtn?.addEventListener('click', () => {
       sim.running = !sim.running;
       toggleBtn.textContent = sim.running ? '⏸ Pausar' : '▶ Rodar';
+      sendEcoSimAction({ kind: 'control', action: 'toggle', running: sim.running });
     });
     container.querySelector('#eco-btn-step')?.addEventListener('click', () => {
       sim.running = false;
@@ -1230,11 +1414,14 @@
       samplePopulation();
       renderFrame();
       renderPopulationChart();
+      sendEcoSimAction({ kind: 'control', action: 'step' });
     });
     container.querySelector('#eco-btn-seed')?.addEventListener('click', () => {
       seedScene(sim.mode);
       renderFrame();
       renderPopulationChart();
+      sendEcoSimAction({ kind: 'control', action: 'seed' });
+      broadcastFullSync();
     });
     container.querySelector('#eco-btn-clear')?.addEventListener('click', () => {
       sim.grid.fill(C.EMPTY);
@@ -1244,33 +1431,49 @@
       samplePopulation();
       renderFrame();
       renderPopulationChart();
+      sendEcoSimAction({ kind: 'control', action: 'clear' });
     });
     container.querySelector('#eco-btn-save')?.addEventListener('click', saveSnapshotToStorage);
-    container.querySelector('#eco-btn-load')?.addEventListener('click', loadSnapshotFromStorage);
+    container.querySelector('#eco-btn-load')?.addEventListener('click', () => {
+      loadSnapshotFromStorage();
+      broadcastFullSync();
+    });
     container.querySelector('#eco-btn-wallpaper')?.addEventListener('click', () => {
       setWallpaperPinned(!sim.pinnedWallpaper);
     });
 
-    let painting = false;
+    // Precision PointerEvents for both Mouse & Mobile Touch (touch-action: none)
+    let activePointerId = null;
     const paintAtPointer = (ev) => {
       const rect = sim.windowCanvas.getBoundingClientRect();
-      const gx = Math.floor(((ev.clientX - rect.left) / rect.width) * W);
-      const gy = Math.floor(((ev.clientY - rect.top) / rect.height) * H);
+      if (!rect.width || !rect.height) return;
+      const gx = Math.max(0, Math.min(W - 1, Math.floor(((ev.clientX - rect.left) / rect.width) * W)));
+      const gy = Math.max(0, Math.min(H - 1, Math.floor(((ev.clientY - rect.top) / rect.height) * H)));
       applyBrush(gx, gy, sim.brushMat, sim.brushRadius);
+      queueRemotePaint(gx, gy, sim.brushMat, sim.brushRadius);
       renderFrame();
     };
 
     sim.windowCanvas.addEventListener('pointerdown', (ev) => {
-      painting = true;
+      ev.preventDefault();
+      activePointerId = ev.pointerId;
       sim.windowCanvas.setPointerCapture?.(ev.pointerId);
       paintAtPointer(ev);
     });
     sim.windowCanvas.addEventListener('pointermove', (ev) => {
-      if (painting) paintAtPointer(ev);
+      if (activePointerId !== ev.pointerId) return;
+      ev.preventDefault();
+      paintAtPointer(ev);
     });
-    window.addEventListener('pointerup', () => {
-      painting = false;
-    });
+    const endPaint = (ev) => {
+      if (activePointerId !== null && (ev.pointerId === undefined || activePointerId === ev.pointerId)) {
+        activePointerId = null;
+        flushPendingPaints();
+      }
+    };
+    sim.windowCanvas.addEventListener('pointerup', endPaint);
+    sim.windowCanvas.addEventListener('pointercancel', endPaint);
+    window.addEventListener('pointerup', endPaint);
 
     renderPaletteButtons();
     updateClimateBadge();
@@ -1305,6 +1508,22 @@
 
   function init() {
     OS.registerNativeApp?.('ecosim', openEcoSimApp);
+
+    // Seed once at boot so background EcoSim stays ready to receive live remote paints even before window opens
+    if (sim.tick === 0 && sim.popHistory.length === 0) {
+      seedScene(sim.mode);
+    }
+
+    OS.bus?.on('ecosim:remote', applyRemoteEcoSimEvent);
+    OS.bus?.on('ecosim:remote-sync', (syncEv) => {
+      if (syncEv) applyRemoteEcoSimEvent(syncEv);
+    });
+    OS.bus?.on('wifi:peers', (peers) => {
+      // When a second device joins and we are already running EcoSim on PC, share current state once
+      if (Array.isArray(peers) && peers.length > 1 && sim.windowOpen && window.innerWidth >= 768) {
+        broadcastFullSync();
+      }
+    });
 
     OS.bus?.on('weather:updated', (weather) => {
       if (!weather) return;
