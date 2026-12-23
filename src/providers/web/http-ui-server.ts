@@ -19,6 +19,12 @@ import type { GitHubSessionProvider } from '../github/github-session-provider.js
 import type { RssCategoryId, RssFeedProvider } from '../rss/rss-feed-provider.js';
 import type { TelemetryProvider } from '../telemetry/telemetry-provider.js';
 import type { OpenMeteoProvider } from '../weather/open-meteo-provider.js';
+import type { BombermanServicePort } from '../../ports/bomberman-port.js';
+import {
+  parseControlRequest,
+  parseInputRequest,
+  parseJoinRequest,
+} from '../../contracts/bomberman-contract.js';
 import { buildLanDiscoverySnapshot, type LanInterfaceInfo } from '../network/lan-discovery.js';
 import { generateQrCodeSvg } from '../network/qr-generator.js';
 import {
@@ -87,6 +93,7 @@ export class HttpUiServer {
   private readonly deadDropStore?: DeadDropStore;
   private readonly telemetryProvider?: TelemetryProvider;
   private readonly sandboxProvider?: CifraChainSandboxProvider;
+  private readonly bombermanService?: BombermanServicePort;
   private readonly wifiBridge: WifiBridgeStore;
   private readonly publicDir: string;
   private readonly host: string;
@@ -94,6 +101,8 @@ export class HttpUiServer {
   private server: http.Server | null = null;
   private boundPort = 0;
   private readonly sseClients = new Set<http.ServerResponse>();
+  private readonly bombermanSseClients = new Set<http.ServerResponse>();
+  private unsubscribeBomberman: (() => void) | null = null;
   private sseHeartbeatTimer: NodeJS.Timeout | null = null;
   private readonly onUiEvent: (event: unknown) => void;
 
@@ -106,6 +115,7 @@ export class HttpUiServer {
     deadDropStore?: DeadDropStore;
     telemetryProvider?: TelemetryProvider;
     sandboxProvider?: CifraChainSandboxProvider;
+    bombermanService?: BombermanServicePort;
     wifiBridge?: WifiBridgeStore;
     publicDir: string;
     host?: string;
@@ -119,6 +129,7 @@ export class HttpUiServer {
     this.deadDropStore = deps.deadDropStore;
     this.telemetryProvider = deps.telemetryProvider;
     this.sandboxProvider = deps.sandboxProvider;
+    this.bombermanService = deps.bombermanService;
     this.wifiBridge = deps.wifiBridge ?? new WifiBridgeStore();
     this.publicDir = path.resolve(deps.publicDir);
     this.host = deps.host ?? '0.0.0.0';
@@ -132,6 +143,16 @@ export class HttpUiServer {
   private broadcastSse(event: unknown): void {
     const data = `data: ${JSON.stringify(event)}\n\n`;
     for (const client of this.sseClients) {
+      if (!client.writableEnded) {
+        client.write(data);
+      }
+    }
+  }
+
+  private broadcastBombermanSse(event: unknown): void {
+    if (this.bombermanSseClients.size === 0) return;
+    const data = `data: ${JSON.stringify(event)}\n\n`;
+    for (const client of this.bombermanSseClients) {
       if (!client.writableEnded) {
         client.write(data);
       }
@@ -168,9 +189,19 @@ export class HttpUiServer {
     interfaces: readonly LanInterfaceInfo[];
   }> {
     this.controller.on('ui-event', this.onUiEvent);
+    if (this.bombermanService && !this.unsubscribeBomberman) {
+      this.unsubscribeBomberman = this.bombermanService.subscribe((state) => {
+        this.broadcastBombermanSse({ type: 'bomberman_state', state });
+      });
+    }
     if (!this.sseHeartbeatTimer) {
       this.sseHeartbeatTimer = setInterval(() => {
         for (const client of this.sseClients) {
+          if (!client.writableEnded) {
+            client.write(': keepalive\n\n');
+          }
+        }
+        for (const client of this.bombermanSseClients) {
           if (!client.writableEnded) {
             client.write(': keepalive\n\n');
           }
@@ -198,11 +229,20 @@ export class HttpUiServer {
       clearInterval(this.sseHeartbeatTimer);
       this.sseHeartbeatTimer = null;
     }
+    if (this.unsubscribeBomberman) {
+      this.unsubscribeBomberman();
+      this.unsubscribeBomberman = null;
+    }
+    this.bombermanService?.dispose();
     this.controller.off('ui-event', this.onUiEvent);
     for (const res of this.sseClients) {
       if (!res.writableEnded) res.end();
     }
     this.sseClients.clear();
+    for (const res of this.bombermanSseClients) {
+      if (!res.writableEnded) res.end();
+    }
+    this.bombermanSseClients.clear();
     await this.controller.disconnect(true);
     if (this.server) {
       const srv = this.server;
@@ -255,16 +295,23 @@ export class HttpUiServer {
       // LAN / Wi-Fi Auto-Discovery + Local QR Code SVG
       if (method === 'GET' && pathname === '/api/network/lan') {
         const selectedIp = urlObj.searchParams.get('ip') ?? undefined;
+        const rawSuffix = (urlObj.searchParams.get('path') ?? '').trim();
+        const safeSuffix =
+          rawSuffix.startsWith('/') && !rawSuffix.includes('..') && /^\/[a-zA-Z0-9/_-]*$/.test(rawSuffix)
+            ? rawSuffix
+            : '';
         const p = this.boundPort || this.port;
         const lan = buildLanDiscoverySnapshot({
           bindHost: this.host,
           port: p,
           selectedIp,
         });
-        const qrSvg = generateQrCodeSvg(lan.lanUrl);
+        const targetUrl = `${lan.lanUrl}${safeSuffix}`;
+        const qrSvg = generateQrCodeSvg(targetUrl);
         sendJson(res, 200, {
           ok: true,
           ...lan,
+          targetUrl,
           qrSvg,
         });
         return;
@@ -912,6 +959,101 @@ export class HttpUiServer {
         }
         sendJson(res, 200, { ok: true, opened: opened.value });
         return;
+      }
+
+      // CyberBomb (Local Multiplayer Bomberman — REA HTTP/SSE Adapter)
+      if (method === 'GET' && pathname === '/api/bomberman/state' && this.bombermanService) {
+        sendJson(res, 200, { ok: true, state: this.bombermanService.getState() });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/bomberman/join' && this.bombermanService) {
+        const body = await readJsonBody<unknown>(req);
+        const parsed = parseJoinRequest(body);
+        if (!parsed.ok) {
+          sendJson(res, 400, { ok: false, error: parsed.error.message });
+          return;
+        }
+        const joined = this.bombermanService.joinPlayer(parsed.value);
+        if (!joined.ok) {
+          sendJson(res, 400, { ok: false, error: joined.error.message });
+          return;
+        }
+        sendJson(res, 201, { ok: true, ...joined.value });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/bomberman/input' && this.bombermanService) {
+        const body = await readJsonBody<unknown>(req);
+        const parsed = parseInputRequest(body);
+        if (!parsed.ok) {
+          sendJson(res, 400, { ok: false, error: parsed.error.message });
+          return;
+        }
+        const applied = this.bombermanService.submitInput(parsed.value);
+        if (!applied.ok) {
+          sendJson(res, 400, { ok: false, error: applied.error.message });
+          return;
+        }
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/bomberman/control' && this.bombermanService) {
+        const body = await readJsonBody<unknown>(req);
+        const parsed = parseControlRequest(body);
+        if (!parsed.ok) {
+          sendJson(res, 400, { ok: false, error: parsed.error.message });
+          return;
+        }
+        const ctrl = this.bombermanService.handleControl(parsed.value);
+        if (!ctrl.ok) {
+          sendJson(res, 400, { ok: false, error: ctrl.error.message });
+          return;
+        }
+        sendJson(res, 200, { ok: true, state: ctrl.value });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/bomberman/stream' && this.bombermanService) {
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+        });
+        res.write(
+          `data: ${JSON.stringify({ type: 'bomberman_state', state: this.bombermanService.getState() })}\n\n`,
+        );
+        this.bombermanSseClients.add(res);
+        req.on('close', () => {
+          this.bombermanSseClients.delete(res);
+        });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/bomberman-pad') {
+        const padPath = path.resolve(this.publicDir, 'os', 'bomberman-pad.html');
+        try {
+          const html = await fs.readFile(padPath);
+          res.writeHead(200, {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'no-cache',
+          });
+          res.end(html);
+          return;
+        } catch {
+          const stub =
+            '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>' +
+            '<title>CyberBomb Pad</title></head><body style="background:#0a0d0a;color:#54D930;font-family:monospace;padding:24px">' +
+            '<h1>CYBERBOMB // MOBILE PAD</h1><p>Núcleo REA ativo (Etapa 1). O controle tátil multi-touch será montado na Etapa 2.</p></body></html>';
+          res.writeHead(200, {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'no-cache',
+          });
+          res.end(stub);
+          return;
+        }
       }
 
       // Static frontend assets (public/)

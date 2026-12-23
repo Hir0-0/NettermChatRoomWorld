@@ -117,3 +117,5 @@ export interface TerminalOutputPort {
   clearProgress(): void;
   getColumns(): number;
 }
+
+export type { BombermanServicePort, BombermanStateListener } from './bomberman-port.js';

@@ -235,6 +235,15 @@
     // Mobile-only quick actions shown inside the dedicated Mobile Shell "Apps / Menu" screen
     const mobileTools = [
       {
+        icon: '🎮',
+        label: 'Controle Bomb',
+        cat: 'GAMEPAD',
+        accent: '#F25430',
+        onClick: () => {
+          window.location.href = '/bomberman-pad';
+        },
+      },
+      {
         icon: '📱',
         label: 'Wi-Fi / QR',
         cat: 'CONECTAR',

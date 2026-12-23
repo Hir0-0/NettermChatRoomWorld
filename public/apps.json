@@ -143,6 +143,19 @@
     "builtin": true
   },
   {
+    "id": "cyberbomb",
+    "name": "CyberBomb // Arena LAN",
+    "shortName": "CyberBomb",
+    "icon": "💣",
+    "kind": "native",
+    "category": "Game LAN",
+    "accent": "#F25430",
+    "description": "Bomberman multiplayer local para 1–4 jogadores (teclado PC + celulares via QR Code) com Bots CPU inteligentes, power-ups e áudio sintético.",
+    "defaultWidth": 960,
+    "defaultHeight": 660,
+    "builtin": true
+  },
+  {
     "id": "cifrachain",
     "name": "CifraChain // CryptFiles",
     "shortName": "CifraChain",

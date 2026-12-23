@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b08" />
+  <title>CyberBomb // Controle Mobile</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/os/bomberman-pad.css" />
+</head>
+<body>
+  <div class="pad-shell" id="pad-shell">
+    <!-- Tela de Conexão Rápida -->
+    <section class="pad-connect" id="pad-connect-screen" aria-label="Conectar ao CyberBomb">
+      <div class="pad-connect__card">
+        <div class="pad-kicker">ヒロ // CYBERBOMB LAN GAMEPAD</div>
+        <h1 class="pad-title">CONTROLE <span>MOBILE</span></h1>
+        <p class="pad-subtitle">
+          Informe seu apelido para entrar na arena do PC. Suporta multi-touch simultâneo (D-Pad contínuo + Bomba).
+        </p>
+
+        <form id="pad-join-form" class="pad-form" autocomplete="off">
+          <label class="pad-label" for="pad-nick-input">SEU APELIDO</label>
+          <input
+            type="text"
+            id="pad-nick-input"
+            class="pad-input"
+            maxlength="16"
+            placeholder="Ex: Player2"
+            required
+          />
+          <button type="submit" class="pad-btn-primary" id="pad-btn-connect">
+            ▶ CONECTAR AO JOGO
+          </button>
+        </form>
+
+        <div class="pad-lobby-preview" id="pad-lobby-preview">
+          Sincronizando com a arena...
+        </div>
+        <div class="pad-error is-hidden" id="pad-connect-error" role="alert"></div>
+      </div>
+    </section>
+
+    <!-- Gamepad Multi-Touch Ativo -->
+    <main class="pad-gamepad is-hidden" id="pad-gamepad-screen" aria-label="Controle tátil CyberBomb">
+      <!-- Barra superior de identidade, status e power-ups -->
+      <header class="pad-hud">
+        <div class="pad-hud__identity">
+          <span class="pad-slot-dot" id="pad-slot-dot">P1</span>
+          <div class="pad-hud__names">
+            <strong id="pad-player-nick">Jogador</strong>
+            <span id="pad-match-phase">LOBBY</span>
+          </div>
+        </div>
+
+        <div class="pad-status-pill" id="pad-status-pill">NO LOBBY</div>
+
+        <div class="pad-hud__stats">
+          <span class="pad-stat" title="Bombas">💣 <b id="pad-stat-bombs">1</b></span>
+          <span class="pad-stat" title="Alcance">🔥 <b id="pad-stat-range">2</b></span>
+          <span class="pad-stat" title="Velocidade">⚡ <b id="pad-stat-speed">3.8</b></span>
+          <span class="pad-stat" title="Vitórias">🏆 <b id="pad-stat-wins">0</b></span>
+          <button type="button" class="pad-mini-btn" id="pad-btn-leave" title="Desconectar">✕</button>
+        </div>
+      </header>
+
+      <!-- Faixa contextual de lobby / fim de rodada -->
+      <div class="pad-banner is-hidden" id="pad-banner">
+        <span id="pad-banner-text">Aguardando início da partida...</span>
+        <button type="button" class="pad-banner-btn" id="pad-btn-start">▶ INICIAR PARTIDA</button>
+      </div>
+
+      <!-- Área Multi-Touch: D-Pad à esquerda + Botão BOMBA à direita -->
+      <section class="pad-controls">
+        <!-- D-Pad Contínuo Multi-Touch -->
+        <div class="pad-dpad-zone">
+          <div class="pad-dpad" id="pad-dpad" role="application" aria-label="Direcional D-Pad">
+            <div class="pad-dpad__ring"></div>
+            <div class="pad-dpad__dir pad-dpad__dir--up" data-dir="up">▲</div>
+            <div class="pad-dpad__dir pad-dpad__dir--right" data-dir="right">▶</div>
+            <div class="pad-dpad__dir pad-dpad__dir--down" data-dir="down">▼</div>
+            <div class="pad-dpad__dir pad-dpad__dir--left" data-dir="left">◀</div>
+            <div class="pad-dpad__knob" id="pad-dpad-knob"></div>
+          </div>
+          <span class="pad-zone-caption">DESLIZE PARA MOVER</span>
+        </div>
+
+        <!-- Botão Neon BOMBA -->
+        <div class="pad-action-zone">
+          <button type="button" class="pad-bomb-btn" id="pad-bomb-btn" aria-label="Plantar Bomba">
+            <span class="pad-bomb-btn__icon">💣</span>
+            <span class="pad-bomb-btn__label">BOMBA</span>
+          </button>
+          <span class="pad-zone-caption">TOQUE SIMULTÂNEO</span>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/os/bomberman-pad.js" defer></script>
+</body>
+</html>

@@ -6,8 +6,9 @@ import path from 'node:path';
 import { PeerNodeService, type PeerNodeConfig } from '../application/peer-node-service.js';
 import { RoomServerService, type RoomServerConfig } from '../application/room-server-service.js';
 import { UiSessionController } from '../application/ui-session-controller.js';
+import { BombermanService } from '../application/bomberman-service.js';
 import type { LocalIdentityKeys } from '../domain/types.js';
-import type { TerminalOutputPort } from '../ports/index.js';
+import type { BombermanServicePort, TerminalOutputPort } from '../ports/index.js';
 import { JimpAsciiConverter } from '../providers/ascii/jimp-ascii-converter.js';
 import { CifraChainCryptoProvider } from '../providers/crypto/cifrachain-crypto.js';
 import {
@@ -107,6 +108,7 @@ export async function createWebUiRuntime(options: {
   deadDropStore?: DeadDropStore;
   telemetryProvider?: TelemetryProvider;
   sandboxProvider?: CifraChainSandboxProvider;
+  bombermanService?: BombermanServicePort;
   publicDir?: string;
 }): Promise<{
   readonly server: HttpUiServer;
@@ -118,6 +120,7 @@ export async function createWebUiRuntime(options: {
   readonly deadDropStore: DeadDropStore;
   readonly telemetryProvider: TelemetryProvider;
   readonly sandboxProvider: CifraChainSandboxProvider;
+  readonly bombermanService: BombermanServicePort;
 }> {
   const crypto = new CifraChainCryptoProvider();
   const asciiConverter = new JimpAsciiConverter();
@@ -154,6 +157,7 @@ export async function createWebUiRuntime(options: {
   const deadDropStore = options.deadDropStore ?? new DeadDropStore();
   const telemetryProvider = options.telemetryProvider ?? new TelemetryProvider();
   const sandboxProvider = options.sandboxProvider ?? new CifraChainSandboxProvider(crypto);
+  const bombermanService = options.bombermanService ?? new BombermanService();
 
   const server = new HttpUiServer({
     controller,
@@ -164,6 +168,7 @@ export async function createWebUiRuntime(options: {
     deadDropStore,
     telemetryProvider,
     sandboxProvider,
+    bombermanService,
     publicDir: resolvedPublicDir,
     host: options.uiHost ?? '0.0.0.0',
     port: options.uiPort ?? 3000,
@@ -179,5 +184,6 @@ export async function createWebUiRuntime(options: {
     deadDropStore,
     telemetryProvider,
     sandboxProvider,
+    bombermanService,
   };
 }
