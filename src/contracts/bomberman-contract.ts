@@ -1,10 +1,12 @@
 /**
- * REA Boundary Contracts & Validators for CyberBomb (Bomberman) HTTP/SSE API.
+ * REA Boundary Contracts & Validators for CyberBomb v2 (Bomberman) HTTP/SSE API.
  */
 
 import { domainError, err, ok, type DomainError, type Result } from '../domain/result.js';
 import {
+  ALL_ARENA_MODES,
   ALL_DIRECTIONS,
+  type BombermanArenaMode,
   type BombermanArenaState,
   type BombermanInputAction,
   type BotDifficulty,
@@ -14,7 +16,7 @@ import { sanitizeNickname } from '../domain/types.js';
 
 export interface BombermanJoinRequest {
   readonly nick: string;
-  readonly deviceType: 'pc' | 'mobile';
+  readonly deviceType: 'pc' | 'mobile' | 'gamepad';
 }
 
 export interface BombermanJoinResponse {
@@ -38,13 +40,15 @@ export type BombermanControlAction =
   | 'leave'
   | 'add_bot'
   | 'remove_bot'
-  | 'toggle_autofill';
+  | 'toggle_autofill'
+  | 'set_arena_mode';
 
 export interface BombermanControlRequest {
   readonly action: BombermanControlAction;
   readonly playerId?: string;
   readonly difficulty?: BotDifficulty;
   readonly autoFillBots?: boolean;
+  readonly arenaMode?: BombermanArenaMode;
   readonly seed?: number;
 }
 
@@ -61,13 +65,15 @@ const VALID_CONTROLS = new Set<BombermanControlAction>([
   'add_bot',
   'remove_bot',
   'toggle_autofill',
+  'set_arena_mode',
 ]);
 
 export function parseJoinRequest(raw: unknown): Result<BombermanJoinRequest, DomainError> {
   const obj = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
   const rawNick = typeof obj.nick === 'string' ? obj.nick : '';
   const nick = sanitizeNickname(rawNick || `player_${Math.floor(100 + Math.random() * 900)}`);
-  const deviceType: 'pc' | 'mobile' = obj.deviceType === 'mobile' ? 'mobile' : 'pc';
+  const deviceType: 'pc' | 'mobile' | 'gamepad' =
+    obj.deviceType === 'mobile' ? 'mobile' : obj.deviceType === 'gamepad' ? 'gamepad' : 'pc';
   return ok({ nick, deviceType });
 }
 
@@ -112,7 +118,7 @@ export function parseControlRequest(raw: unknown): Result<BombermanControlReques
     return err(
       domainError(
         'VALIDATION_ERROR',
-        'Acao de controle invalida. Use start, reset, leave, add_bot, remove_bot ou toggle_autofill.',
+        'Acao de controle invalida. Use start, reset, leave, add_bot, remove_bot, toggle_autofill ou set_arena_mode.',
       ),
     );
   }
@@ -122,10 +128,23 @@ export function parseControlRequest(raw: unknown): Result<BombermanControlReques
     obj.difficulty === 'easy' || obj.difficulty === 'normal' ? obj.difficulty : undefined;
   const autoFillBots = typeof obj.autoFillBots === 'boolean' ? obj.autoFillBots : undefined;
   const seed = typeof obj.seed === 'number' && Number.isFinite(obj.seed) ? Math.floor(obj.seed) : undefined;
+  const rawMode = typeof obj.arenaMode === 'string' ? obj.arenaMode.trim().toLowerCase() : '';
+  const arenaMode = ALL_ARENA_MODES.includes(rawMode as BombermanArenaMode)
+    ? (rawMode as BombermanArenaMode)
+    : undefined;
 
   if (action === 'leave' && !playerId) {
     return err(domainError('VALIDATION_ERROR', 'Informe playerId para sair da sala.'));
   }
 
-  return ok({ action, playerId, difficulty, autoFillBots, seed });
+  if (action === 'set_arena_mode' && !arenaMode) {
+    return err(
+      domainError(
+        'VALIDATION_ERROR',
+        'Modo de arena invalido. Use classic, ice_conveyors ou sudden_death.',
+      ),
+    );
+  }
+
+  return ok({ action, playerId, difficulty, autoFillBots, arenaMode, seed });
 }

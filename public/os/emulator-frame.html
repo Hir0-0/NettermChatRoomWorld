@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cyberdeck // EmulatorJS WebAssembly Frame</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #050806;
+      color: #e8f5e9;
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+    }
+    .emu-viewport {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #050806;
+    }
+    #ejs-stage {
+      width: 100%;
+      height: 100%;
+    }
+    .emu-idle {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      gap: 10px;
+      background: radial-gradient(circle at center, #0e1a13 0%, #050806 100%);
+      z-index: 2;
+    }
+    .emu-idle.is-hidden { display: none; }
+    .emu-idle__title {
+      font-size: 16px;
+      font-weight: 800;
+      color: #54d930;
+      letter-spacing: 0.1em;
+    }
+    .emu-idle__desc {
+      max-width: 460px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #9bb3a3;
+    }
+    .emu-crt-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 30;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      background:
+        repeating-linear-gradient(
+          0deg,
+          rgba(0, 0, 0, 0.26) 0px,
+          rgba(0, 0, 0, 0.26) 1px,
+          transparent 1px,
+          transparent 3px
+        ),
+        radial-gradient(circle at center, transparent 58%, rgba(0, 0, 0, 0.48) 100%);
+    }
+    .emu-crt-layer.is-on {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div class="emu-viewport">
+    <div id="ejs-stage"></div>
+    <div class="emu-idle" id="emu-idle">
+      <div class="emu-idle__title" id="emu-idle-title">CYBERDECK WASM CORE // PRONTO</div>
+      <div class="emu-idle__desc" id="emu-idle-desc">
+        Selecione um console (GBA, SNES ou Arcade) e carregue um arquivo de ROM do seu PC. A ROM roda 100% em memória local via WebAssembly.
+      </div>
+    </div>
+    <div class="emu-crt-layer is-on" id="emu-crt-layer" aria-hidden="true"></div>
+  </div>
+  <script src="/os/emulator-frame.js" defer></script>
+</body>
+</html>

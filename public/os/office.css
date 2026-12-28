@@ -1,0 +1,275 @@
+/* ==========================================================================
+   Cyberdeck OS // CyberOffice Internal Suite (Docs, Sheets, Slides, PDF)
+   ========================================================================== */
+
+.off-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg-panel, #0a0f0c);
+  color: var(--text, #e8f3ea);
+  font-family: 'JetBrains Mono', monospace;
+  overflow: hidden;
+}
+
+.off-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: rgba(5, 9, 7, 0.94);
+  border-bottom: 1px solid rgba(84, 217, 48, 0.25);
+  flex-wrap: wrap;
+}
+
+.off-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.off-tab {
+  padding: 6px 11px;
+  background: #0f1813;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #9bb3a3;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.off-tab.is-active {
+  border-color: #54d930;
+  color: #54d930;
+  background: rgba(84, 217, 48, 0.14);
+}
+
+.off-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.off-pane.is-hidden {
+  display: none !important;
+}
+
+.off-ribbon {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  background: #0d1611;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  flex-wrap: wrap;
+}
+
+.off-title-input {
+  padding: 5px 9px;
+  background: #060a08;
+  border: 1px solid rgba(84, 217, 48, 0.4);
+  color: #edf7ee;
+  font-family: inherit;
+  font-size: 12px;
+  min-width: 170px;
+}
+
+.off-fmt-btn {
+  padding: 4px 8px;
+  background: #132018;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #e4f2e6;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.off-fmt-btn:hover {
+  border-color: #54d930;
+  color: #54d930;
+}
+
+/* Docs A4 page stage */
+.off-doc-stage {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 16px;
+  background: #060a08;
+  display: flex;
+  justify-content: center;
+}
+
+.off-doc-paper {
+  width: 100%;
+  max-width: 760px;
+  min-height: 460px;
+  padding: 28px 34px;
+  background: #101814;
+  border: 1px solid rgba(84, 217, 48, 0.35);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  color: #edf7ee;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 14px;
+  line-height: 1.65;
+  outline: none;
+}
+
+.off-doc-paper h1,
+.off-doc-paper h2 {
+  color: #54d930;
+}
+
+/* Spreadsheets grid */
+.off-formula-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: #08100b;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 11px;
+}
+
+.off-sheet-wrap {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 8px;
+}
+
+.off-sheet {
+  border-collapse: collapse;
+  font-size: 11px;
+  min-width: 820px;
+}
+
+.off-sheet th {
+  background: #0e1812;
+  color: #54d930;
+  border: 1px solid rgba(84, 217, 48, 0.25);
+  padding: 4px 6px;
+  text-align: center;
+  min-width: 76px;
+}
+
+.off-sheet th.row-hdr {
+  min-width: 34px;
+  color: #8ea696;
+}
+
+.off-sheet td {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 0;
+  background: #070c09;
+}
+
+.off-sheet input.cell-inp {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: #edf7ee;
+  font-family: inherit;
+  font-size: 11px;
+  padding: 5px 6px;
+  outline: none;
+}
+
+.off-sheet input.cell-inp:focus {
+  background: rgba(84, 217, 48, 0.14);
+  box-shadow: inset 0 0 0 1px #54d930;
+}
+
+/* Slides Deck */
+.off-slides-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.off-slide-thumbs {
+  background: #060b08;
+  border-right: 1px solid rgba(84, 217, 48, 0.2);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.off-thumb {
+  padding: 8px;
+  background: #0e1712;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-left: 3px solid var(--sl-accent, #54d930);
+  color: #dcebe0;
+  font-family: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.off-thumb.is-active {
+  border-color: #54d930;
+  background: rgba(84, 217, 48, 0.12);
+}
+
+.off-slide-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  overflow-y: auto;
+}
+
+.off-slide-canvas {
+  aspect-ratio: 16 / 9;
+  max-height: 360px;
+  width: 100%;
+  background: radial-gradient(circle at top right, rgba(5, 175, 242, 0.18), #08100b 65%);
+  border: 2px solid var(--sl-accent, #54d930);
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+}
+
+.off-slide-canvas h2 {
+  margin: 0;
+  font-size: 24px;
+  color: var(--sl-accent, #54d930);
+}
+
+.off-slide-canvas pre {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #e6f5e8;
+}
+
+/* PDF Reader */
+.off-pdf-frame {
+  flex: 1 1 auto;
+  width: 100%;
+  border: none;
+  background: #060a08;
+}
+
+.off-statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  font-size: 10px;
+  color: #8ea696;
+  background: #050907;
+  border-top: 1px solid rgba(84, 217, 48, 0.2);
+}

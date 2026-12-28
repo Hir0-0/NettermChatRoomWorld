@@ -15,6 +15,7 @@ import {
   ALL_DIRECTIONS,
   BOMBERMAN_BOMB_FUSE_MS,
   DIRECTION_DELTAS,
+  buildSuddenDeathSpiral,
   isInsideBoard,
   tileIndex,
   type BombEntity,
@@ -128,6 +129,41 @@ export function computeDangerMap(
       const prev = dangerMs.get(idx);
       if (prev === undefined || fuse < prev) {
         dangerMs.set(idx, fuse);
+      }
+    }
+  }
+
+  // Sliding kicked/conveyor bombs: mark upcoming trajectory tiles as hazardous
+  for (const b of state.bombs) {
+    if (!b.slideDir) continue;
+    const { dx, dy } = DIRECTION_DELTAS[b.slideDir];
+    for (let step = 1; step <= 2; step++) {
+      const nx = b.x + dx * step;
+      const ny = b.y + dy * step;
+      if (!isInsideBoard(nx, ny, state.width, state.height)) break;
+      const idx = tileIndex(nx, ny, state.width);
+      if (state.tiles[idx] !== 'empty') break;
+      const prev = dangerMs.get(idx);
+      if (prev === undefined || b.fuseMs < prev) {
+        dangerMs.set(idx, Math.min(b.fuseMs, 600));
+      }
+    }
+  }
+
+  // Sudden Death: mark next 4 closing spiral tiles as danger so bots move inward
+  if (
+    state.arenaMode === 'sudden_death' &&
+    (state.suddenDeathActive || state.matchElapsedMs >= state.suddenDeathStartsAtMs - 2500)
+  ) {
+    const spiral = buildSuddenDeathSpiral(state.width, state.height);
+    for (let offset = 0; offset < 4; offset++) {
+      const cell = spiral[state.suddenDeathProgress + offset];
+      if (!cell) break;
+      const idx = tileIndex(cell.x, cell.y, state.width);
+      const eta = offset * 650 + 250;
+      const prev = dangerMs.get(idx);
+      if (prev === undefined || eta < prev) {
+        dangerMs.set(idx, eta);
       }
     }
   }

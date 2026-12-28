@@ -1,12 +1,13 @@
 /**
- * Cyberdeck OS Native App: CyberBomb (Local Multiplayer Bomberman Arena)
+ * Cyberdeck OS Native App: CyberBomb v2 (Local Multiplayer Bomberman Arena)
  *
  * Features:
- *  - Lobby with LAN QR Code -> http://<IP_LOCAL>:<PORT>/bomberman-pad
- *  - 4 Neon Slots showing color, nick, [HUMANO] / [BOT], wins & device
- *  - PC Keyboard join (WASD / Arrows + Space/Enter), +Bot / -Bot, autoFillBots
- *  - Responsive pixel-cyberdeck 13x11 Canvas arena synced via /api/bomberman/stream SSE
- *  - Lightweight Web Audio API retro SFX (bomb, explosion, power-up, KO, victory) with Mute toggle
+ *  - Super Bomberman (SNES) grid alignment & smooth corner snapping
+ *  - 3 Selectable Arena Modes: Clássico, Gelo & Esteiras, Morte Súbita
+ *  - 4 Power-Ups: +B (extra_bomb), +R (blast_range), +S (speed), 👟 KICK (Chute de Bomba)
+ *  - Universal Horizontal Mobile Pad QR Code -> http://<IP_LOCAL>:<PORT>/pad
+ *  - Physical USB / Bluetooth Gamepad API support (Xbox / PlayStation / 8BitDo — up to 4 pads)
+ *  - Lightweight Web Audio API retro SFX with Mute toggle
  */
 (function () {
   'use strict';
@@ -34,6 +35,7 @@
     arena: null,
     pcPlayerId: null,
     pcSlot: null,
+    gamepadPlayers: new Map(), // gamepadIndex -> { playerId, slot, joining }
     lanUrl: '',
     qrSvg: '',
     muted: false,
@@ -43,6 +45,7 @@
     lastSentDir: null,
     rafId: null,
     keyboardBound: false,
+    gamepadBound: false,
   };
 
   function showToast(msg, isErr) {
@@ -135,7 +138,6 @@
     gain.connect(ctx.destination);
     noise.start(now);
 
-    // Sub-bass punch
     playTone(130, 38, 0.2, 'sawtooth', 0.16, 0);
   }
 
@@ -144,6 +146,12 @@
     switch (kind) {
       case 'bomb_placed':
         playTone(320, 170, 0.09, 'square', 0.11, 0);
+        break;
+      case 'bomb_kicked':
+        playTone(220, 560, 0.08, 'triangle', 0.14, 0);
+        break;
+      case 'sudden_death_block':
+        playTone(120, 48, 0.11, 'sawtooth', 0.14, 0);
         break;
       case 'explosion':
         playExplosionSfx();
@@ -172,7 +180,6 @@
   function processAudioEvents(arena) {
     if (!arena || !Array.isArray(arena.recentEvents)) return;
     if (st.lastEventSeq === 0 && arena.recentEvents.length > 0) {
-      // Do not replay stale historical events when first connecting
       st.lastEventSeq = arena.recentEvents[arena.recentEvents.length - 1].seq || 0;
       return;
     }
@@ -202,17 +209,26 @@
     return data;
   }
 
+  function syncUniversalPadProfile() {
+    apiPost('/api/pad/profile', {
+      gameId: 'cyberbomb',
+      title: 'CyberBomb',
+      layout: 'bomberman',
+      buttonLabels: { A: 'BOMBA', START: 'START' },
+    }).catch(() => {});
+  }
+
   async function refreshLanQr() {
     try {
-      const res = await fetch('/api/network/lan?path=/bomberman-pad');
+      const res = await fetch('/api/network/lan?path=/pad');
       const data = await res.json();
       if (res.ok && data.ok) {
-        st.lanUrl = data.targetUrl || `${data.lanUrl}/bomberman-pad`;
+        st.lanUrl = data.targetUrl || `${data.lanUrl}/pad`;
         st.qrSvg = data.qrSvg || '';
         renderQrBox();
       }
     } catch {
-      st.lanUrl = `${window.location.origin}/bomberman-pad`;
+      st.lanUrl = `${window.location.origin}/pad`;
       renderQrBox();
     }
   }
@@ -225,7 +241,7 @@
       qrBox.innerHTML = st.qrSvg;
     }
     if (urlEl) {
-      urlEl.textContent = st.lanUrl || `${window.location.origin}/bomberman-pad`;
+      urlEl.textContent = st.lanUrl || `${window.location.origin}/pad`;
     }
   }
 
@@ -250,10 +266,14 @@
         const msg = JSON.parse(ev.data);
         if (msg.type === 'bomberman_state' && msg.state) {
           st.arena = msg.state;
-          // Clear pcPlayerId if we were removed
           if (st.pcPlayerId && !st.arena.players.some((p) => p.id === st.pcPlayerId)) {
             st.pcPlayerId = null;
             st.pcSlot = null;
+          }
+          for (const [gpIdx, entry] of st.gamepadPlayers.entries()) {
+            if (entry.playerId && !st.arena.players.some((p) => p.id === entry.playerId)) {
+              st.gamepadPlayers.delete(gpIdx);
+            }
           }
           processAudioEvents(st.arena);
           renderUiFromState();
@@ -275,7 +295,23 @@
     badge.classList.toggle('is-offline', !st.sseConnected);
   }
 
-  // ================= PC KEYBOARD CONTROLS =================
+  function updateGamepadBadge() {
+    if (!st.root) return;
+    const badge = st.root.querySelector('#cb-gamepad-badge');
+    if (!badge) return;
+    const list = OS.gamepad?.listConnected?.() || [];
+    if (list.length > 0) {
+      badge.textContent = `🎮 ${list.length} USB/BT`;
+      badge.title = list.map((g) => g.shortName).join(', ');
+      badge.classList.add('is-active');
+    } else {
+      badge.textContent = '🎮 0 USB/BT';
+      badge.title = 'Conecte um controle Xbox, PlayStation ou 8BitDo e aperte A ou START';
+      badge.classList.remove('is-active');
+    }
+  }
+
+  // ================= PC KEYBOARD & USB/BT GAMEPAD CONTROLS =================
   function mapKeyToDirection(code) {
     switch (code) {
       case 'ArrowUp':
@@ -296,17 +332,19 @@
   }
 
   function isCyberBombWindowActive() {
-    const win = document.getElementById('win-cyberbomb');
+    if (!st.root || !document.body.contains(st.root)) return false;
+    if (st.root.closest('.is-hidden')) return false;
+    const win = st.root.closest('.os-win') || document.getElementById('win-cyberbomb');
     if (!win) return false;
     if (win.classList.contains('is-hidden') || win.classList.contains('is-minimized')) return false;
     return true;
   }
 
-  function sendPcInput(action, direction) {
-    if (!st.pcPlayerId) return;
+  function sendPlayerInput(playerId, action, direction) {
+    if (!playerId) return;
     const body = direction
-      ? { playerId: st.pcPlayerId, action, direction }
-      : { playerId: st.pcPlayerId, action };
+      ? { playerId, action, direction }
+      : { playerId, action };
     fetch('/api/bomberman/input', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -320,9 +358,9 @@
     if (nextDir === st.lastSentDir) return;
     st.lastSentDir = nextDir;
     if (nextDir) {
-      sendPcInput('MOVE', nextDir);
+      sendPlayerInput(st.pcPlayerId, 'MOVE', nextDir);
     } else {
-      sendPcInput('STOP');
+      sendPlayerInput(st.pcPlayerId, 'STOP');
     }
   }
 
@@ -350,7 +388,7 @@
         ev.preventDefault();
         if (!ev.repeat) {
           ensureAudioCtx();
-          sendPcInput('PLACE_BOMB');
+          sendPlayerInput(st.pcPlayerId, 'PLACE_BOMB');
         }
       }
     });
@@ -369,7 +407,84 @@
       if (st.keyStack.length > 0 || st.lastSentDir) {
         st.keyStack = [];
         st.lastSentDir = null;
-        sendPcInput('STOP');
+        sendPlayerInput(st.pcPlayerId, 'STOP');
+      }
+    });
+  }
+
+  async function joinGamepadToArena(gpIndex) {
+    const existing = st.gamepadPlayers.get(gpIndex);
+    if (existing && (existing.playerId || existing.joining)) return;
+    st.gamepadPlayers.set(gpIndex, { playerId: null, slot: null, joining: true });
+    try {
+      const nick = `Pad${gpIndex + 1}`;
+      const joined = await apiPost('/api/bomberman/join', { nick, deviceType: 'gamepad' });
+      st.gamepadPlayers.set(gpIndex, {
+        playerId: joined.playerId,
+        slot: joined.slot,
+        joining: false,
+      });
+      showToast(`🎮 Controle #${gpIndex + 1} conectado no Slot P${joined.slot + 1}!`);
+      playTone(520, 780, 0.09, 'square', 0.1, 0);
+    } catch (err) {
+      st.gamepadPlayers.delete(gpIndex);
+      showToast(err.message || 'Erro ao conectar controle USB/BT.', true);
+    }
+  }
+
+  function bindGamepadOnce() {
+    if (st.gamepadBound || !OS.bus) return;
+    st.gamepadBound = true;
+
+    OS.bus.on('gamepad:connected', (ev) => {
+      updateGamepadBadge();
+      if (isCyberBombWindowActive()) {
+        showToast(`🎮 Controle conectado: ${ev.shortName} (aperte A ou START para entrar)`);
+      }
+    });
+
+    OS.bus.on('gamepad:disconnected', (ev) => {
+      updateGamepadBadge();
+      const bound = st.gamepadPlayers.get(ev.index);
+      if (bound?.playerId) {
+        sendPlayerInput(bound.playerId, 'STOP');
+      }
+    });
+
+    OS.bus.on('gamepad:dir', (ev) => {
+      if (!isCyberBombWindowActive() || !st.arena || st.arena.status !== 'playing') return;
+      const bound = st.gamepadPlayers.get(ev.index);
+      const targetPlayerId = bound?.playerId || (ev.index === 0 ? st.pcPlayerId : null);
+      if (!targetPlayerId) return;
+      if (ev.direction) {
+        sendPlayerInput(targetPlayerId, 'MOVE', ev.direction);
+      } else {
+        sendPlayerInput(targetPlayerId, 'STOP');
+      }
+    });
+
+    OS.bus.on('gamepad:button', (ev) => {
+      if (!ev.pressed || !isCyberBombWindowActive() || !st.arena) return;
+      ensureAudioCtx();
+      const bound = st.gamepadPlayers.get(ev.index);
+      const targetPlayerId = bound?.playerId || (ev.index === 0 ? st.pcPlayerId : null);
+
+      if (st.arena.status === 'lobby' || st.arena.status === 'round_over') {
+        if (!targetPlayerId && (ev.button === 'A' || ev.button === 'START')) {
+          void joinGamepadToArena(ev.index);
+          return;
+        }
+        if (targetPlayerId && ev.button === 'START') {
+          void apiPost('/api/bomberman/control', { action: 'start' }).catch(() => {});
+          return;
+        }
+        return;
+      }
+
+      if (st.arena.status === 'playing' && targetPlayerId) {
+        if (ev.button === 'A' || ev.button === 'B' || ev.button === 'X') {
+          sendPlayerInput(targetPlayerId, 'PLACE_BOMB');
+        }
       }
     });
   }
@@ -379,12 +494,17 @@
     if (!st.root || !st.arena) return;
     const arena = st.arena;
 
-    // Topbar status badge
     const statusBadge = st.root.querySelector('#cb-status-badge');
     if (statusBadge) {
       statusBadge.classList.remove('cb-badge--playing', 'cb-badge--over');
       if (arena.status === 'playing') {
-        statusBadge.textContent = `RODADA #${arena.round} · EM ANDAMENTO`;
+        const modeTag =
+          arena.arenaMode === 'ice_conveyors'
+            ? 'GELO/ESTEIRAS'
+            : arena.arenaMode === 'sudden_death'
+            ? 'MORTE SÚBITA'
+            : 'CLÁSSICO';
+        statusBadge.textContent = `RODADA #${arena.round} · ${modeTag}`;
         statusBadge.classList.add('cb-badge--playing');
       } else if (arena.status === 'round_over') {
         statusBadge.textContent = `RODADA #${arena.round} · ENCERRADA`;
@@ -394,7 +514,25 @@
       }
     }
 
-    // Switch between Lobby view and Arena view
+    // Sudden Death countdown badge
+    const sdBadge = st.root.querySelector('#cb-sd-badge');
+    if (sdBadge) {
+      if (arena.status === 'playing' && arena.arenaMode === 'sudden_death') {
+        sdBadge.classList.remove('is-hidden');
+        if (arena.suddenDeathActive) {
+          sdBadge.textContent = `☠ MORTE SÚBITA (${arena.suddenDeathProgress}/${arena.suddenDeathTotal})`;
+        } else {
+          const remSec = Math.max(
+            0,
+            Math.ceil((arena.suddenDeathStartsAtMs - arena.matchElapsedMs) / 1000),
+          );
+          sdBadge.textContent = `⏱ FECHAMENTO EM ${remSec}s`;
+        }
+      } else {
+        sdBadge.classList.add('is-hidden');
+      }
+    }
+
     const lobbyEl = st.root.querySelector('#cb-lobby-view');
     const arenaEl = st.root.querySelector('#cb-arena-view');
     const btnBackLobby = st.root.querySelector('#cb-btn-lobby-top');
@@ -403,11 +541,14 @@
     arenaEl?.classList.toggle('is-hidden', !inMatch);
     btnBackLobby?.classList.toggle('is-hidden', !inMatch);
 
-    // Sync autofill checkbox
+    // Highlight selected Arena Mode button
+    st.root.querySelectorAll('[data-arena-mode]').forEach((btn) => {
+      btn.classList.toggle('is-selected', btn.dataset.arenaMode === arena.arenaMode);
+    });
+
     const autoChk = st.root.querySelector('#cb-chk-autofill');
     if (autoChk) autoChk.checked = Boolean(arena.autoFillBots);
 
-    // Sync PC Join/Leave button
     const btnJoinPc = st.root.querySelector('#cb-btn-join-pc');
     if (btnJoinPc) {
       if (st.pcPlayerId) {
@@ -445,7 +586,13 @@
         const badgeText = p.isBot
           ? `[BOT · ${(p.botDifficulty || 'normal').toUpperCase()}]`
           : '[HUMANO]';
-        const devLabel = p.isBot ? 'CPU IA' : p.deviceType === 'mobile' ? '📱 CELULAR' : '⌨ TECLADO PC';
+        const devLabel = p.isBot
+          ? 'CPU IA'
+          : p.deviceType === 'mobile'
+          ? '📱 CELULAR /PAD'
+          : p.deviceType === 'gamepad'
+          ? '🎮 GAMEPAD USB/BT'
+          : '⌨ TECLADO PC';
         return `
           <div class="cb-slot-card${isMe ? ' is-me' : ''}" style="--slot-color:${p.color}">
             <div class="cb-slot-card__head">
@@ -467,7 +614,13 @@
     if (hudWrap) {
       hudWrap.innerHTML = arena.players
         .map((p) => {
-          const role = p.isBot ? 'BOT' : p.deviceType === 'mobile' ? 'CEL' : 'PC';
+          const role = p.isBot
+            ? 'BOT'
+            : p.deviceType === 'mobile'
+            ? 'CEL'
+            : p.deviceType === 'gamepad'
+            ? 'PAD'
+            : 'PC';
           const statusTxt = p.alive ? 'VIVO' : 'KO';
           return `
             <div class="cb-hud-card${p.alive ? '' : ' is-dead'}" style="--slot-color:${p.color}">
@@ -476,7 +629,7 @@
                 <span>[${role}] ${statusTxt}</span>
               </div>
               <div class="cb-hud-card__stats">
-                <span>💣${p.maxBombs} 🔥${p.blastRange} ⚡${p.speed.toFixed(1)}</span>
+                <span>💣${p.maxBombs} 🔥${p.blastRange} ⚡${p.speed.toFixed(1)}${p.canKick ? ' 👟' : ''}</span>
                 <span>🏆 ${p.wins}</span>
               </div>
             </div>
@@ -502,7 +655,13 @@
             title.style.color = winner?.color || '#54D930';
           }
           if (sub) {
-            const tag = winner?.isBot ? 'BOT CPU' : winner?.deviceType === 'mobile' ? 'Controle Mobile' : 'Teclado PC';
+            const tag = winner?.isBot
+              ? 'BOT CPU'
+              : winner?.deviceType === 'mobile'
+              ? 'Controle Mobile'
+              : winner?.deviceType === 'gamepad'
+              ? 'Gamepad USB/BT'
+              : 'Teclado PC';
             sub.textContent = `Venceu a Rodada #${arena.round} (${tag}) · Total de vitórias: ${winner?.wins ?? 1}`;
           }
         }
@@ -513,6 +672,33 @@
   }
 
   // ================= PIXEL / CYBERDECK CANVAS RENDERER =================
+  function drawConveyorTile(ctx, px, py, T, mod, nowMs) {
+    ctx.fillStyle = '#141e22';
+    ctx.fillRect(px, py, T, T);
+    ctx.strokeStyle = 'rgba(5, 175, 242, 0.32)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(px + 1.5, py + 1.5, T - 3, T - 3);
+
+    const shift = ((nowMs / 22) % 14) - 7;
+    ctx.save();
+    ctx.translate(px + T / 2, py + T / 2);
+    if (mod === 'conveyor_down') ctx.rotate(Math.PI / 2);
+    else if (mod === 'conveyor_left') ctx.rotate(Math.PI);
+    else if (mod === 'conveyor_up') ctx.rotate(-Math.PI / 2);
+
+    ctx.strokeStyle = '#05AFF2';
+    ctx.lineWidth = 2.5;
+    for (const base of [-10, 4]) {
+      const ox = base + shift * 0.6;
+      ctx.beginPath();
+      ctx.moveTo(ox - 5, -8);
+      ctx.lineTo(ox + 3, 0);
+      ctx.lineTo(ox - 5, 8);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawArenaFrame(nowMs) {
     st.rafId = requestAnimationFrame(drawArenaFrame);
     if (!st.ctx2d || !st.arena) return;
@@ -522,18 +708,19 @@
     const arena = st.arena;
     const T = TILE_PX;
 
-    // 1. Floor grid
     ctx.fillStyle = '#090f0b';
     ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
 
+    // 1. Tiles + Surface Modifiers (Ice / Conveyor Belts)
     for (let y = 0; y < arena.height; y++) {
       for (let x = 0; x < arena.width; x++) {
         const px = x * T;
         const py = y * T;
-        const tile = arena.tiles[y * arena.width + x];
+        const idx = y * arena.width + x;
+        const tile = arena.tiles[idx];
+        const mod = arena.tileModifiers?.[idx] || 'none';
 
         if (tile === 'wall') {
-          // Fixed cyberdeck metallic pillar
           ctx.fillStyle = '#1b2620';
           ctx.fillRect(px, py, T, T);
           ctx.fillStyle = '#2a3b31';
@@ -542,26 +729,37 @@
           ctx.fillStyle = '#101813';
           ctx.fillRect(px + 2, py + T - 6, T - 4, 4);
           ctx.fillRect(px + T - 6, py + 2, 4, T - 4);
-          // Corner rivets
-          ctx.fillStyle = '#476252';
+          ctx.fillStyle = arena.suddenDeathActive ? '#f25430' : '#476252';
           ctx.fillRect(px + 6, py + 6, 3, 3);
           ctx.fillRect(px + T - 9, py + 6, 3, 3);
           ctx.fillRect(px + 6, py + T - 9, 3, 3);
           ctx.fillRect(px + T - 9, py + T - 9, 3, 3);
         } else if (tile === 'brick') {
-          // Destructible cyber-crate / brick
           ctx.fillStyle = '#33251d';
           ctx.fillRect(px + 1, py + 1, T - 2, T - 2);
           ctx.fillStyle = '#5c3b28';
           ctx.fillRect(px + 3, py + 3, T - 6, T / 2 - 4);
           ctx.fillRect(px + 3, py + T / 2 + 1, T / 2 - 4, T / 2 - 4);
           ctx.fillRect(px + T / 2 + 1, py + T / 2 + 1, T / 2 - 4, T / 2 - 4);
-          // Neon seam highlight
           ctx.strokeStyle = 'rgba(242, 160, 61, 0.35)';
           ctx.lineWidth = 1;
           ctx.strokeRect(px + 2.5, py + 2.5, T - 5, T - 5);
+        } else if (mod === 'ice') {
+          ctx.fillStyle = (x + y) % 2 === 0 ? '#11303d' : '#0e2833';
+          ctx.fillRect(px, py, T, T);
+          ctx.strokeStyle = 'rgba(130, 232, 255, 0.28)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(px + 8, py + 16);
+          ctx.lineTo(px + 18, py + 6);
+          ctx.moveTo(px + 26, py + 40);
+          ctx.lineTo(px + 40, py + 26);
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(5, 175, 242, 0.22)';
+          ctx.strokeRect(px + 0.5, py + 0.5, T - 1, T - 1);
+        } else if (mod.startsWith('conveyor_')) {
+          drawConveyorTile(ctx, px, py, T, mod, nowMs);
         } else {
-          // Empty arena floor
           ctx.fillStyle = (x + y) % 2 === 0 ? '#0d1510' : '#0b120e';
           ctx.fillRect(px, py, T, T);
           ctx.strokeStyle = 'rgba(84, 217, 48, 0.06)';
@@ -571,14 +769,27 @@
       }
     }
 
-    // 2. Power-ups (pulsing neon badges)
+    // 2. Power-ups (+B, +R, +S, 👟 KICK)
     const pulse = 0.5 + 0.5 * Math.sin(nowMs / 180);
     for (const pu of arena.powerUps) {
       const cx = pu.x * T + T / 2;
       const cy = pu.y * T + T / 2;
       const color =
-        pu.kind === 'extra_bomb' ? '#05AFF2' : pu.kind === 'blast_range' ? '#F25430' : '#54D930';
-      const label = pu.kind === 'extra_bomb' ? '+B' : pu.kind === 'blast_range' ? '+R' : '+S';
+        pu.kind === 'extra_bomb'
+          ? '#05AFF2'
+          : pu.kind === 'blast_range'
+          ? '#F25430'
+          : pu.kind === 'kick'
+          ? '#C875FF'
+          : '#54D930';
+      const label =
+        pu.kind === 'extra_bomb'
+          ? '+B'
+          : pu.kind === 'blast_range'
+          ? '+R'
+          : pu.kind === 'kick'
+          ? '👟'
+          : '+S';
 
       ctx.save();
       ctx.fillStyle = 'rgba(7, 12, 9, 0.92)';
@@ -597,45 +808,48 @@
       ctx.restore();
     }
 
-    // 3. Active Bombs (pulsing dark orb + glowing fuse arc)
+    // 3. Active Bombs (rendered at continuous fx/fy for smooth kicked/conveyor sliding!)
     for (const bomb of arena.bombs) {
-      const cx = bomb.x * T + T / 2;
-      const cy = bomb.y * T + T / 2;
+      const cx = (typeof bomb.fx === 'number' ? bomb.fx : bomb.x + 0.5) * T;
+      const cy = (typeof bomb.fy === 'number' ? bomb.fy : bomb.y + 0.5) * T;
       const ratio = Math.max(0, Math.min(1, bomb.fuseMs / (bomb.maxFuseMs || 2200)));
       const urgency = 1 - ratio;
       const wobble = 1 + Math.sin(nowMs / (110 - urgency * 65)) * (0.06 + urgency * 0.09);
       const r = 15 * wobble;
 
-      // Danger glow
       ctx.save();
+      if (bomb.slideDir) {
+        ctx.fillStyle = 'rgba(200, 117, 255, 0.28)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r + 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       ctx.fillStyle = urgency > 0.65 ? 'rgba(242, 84, 48, 0.30)' : 'rgba(242, 160, 61, 0.16)';
       ctx.beginPath();
       ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
       ctx.fill();
 
-      // Bomb shell
       ctx.fillStyle = '#141918';
-      ctx.strokeStyle = urgency > 0.7 ? '#F25430' : '#F2A03D';
+      ctx.strokeStyle = urgency > 0.7 ? '#F25430' : bomb.slideDir ? '#C875FF' : '#F2A03D';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Countdown progress arc
       ctx.strokeStyle = urgency > 0.7 ? '#FF3B30' : '#54D930';
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.arc(cx, cy, r - 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
       ctx.stroke();
 
-      // Spark tip
       ctx.fillStyle = '#FFF07C';
       ctx.fillRect(cx - 2, cy - r - 4, 4, 5);
       ctx.restore();
     }
 
-    // 4. Flames (neon plasma cross blasts)
+    // 4. Flames
     for (const fl of arena.flames) {
       const px = fl.x * T;
       const py = fl.y * T;
@@ -651,7 +865,7 @@
       ctx.restore();
     }
 
-    // 5. Players (Humans + Bots with neon armor, directional visor & badges)
+    // 5. Players
     for (const p of arena.players) {
       if (!p.alive) continue;
       const cx = p.x * T;
@@ -659,13 +873,11 @@
       const r = T * 0.34;
 
       ctx.save();
-      // Drop shadow
       ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
       ctx.beginPath();
       ctx.ellipse(cx, cy + r - 1, r * 0.9, r * 0.4, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Bot antenna if CPU
       if (p.isBot) {
         ctx.strokeStyle = p.color;
         ctx.lineWidth = 2;
@@ -679,26 +891,22 @@
         ctx.fill();
       }
 
-      // Cyber helmet / body
       ctx.fillStyle = p.color;
-      ctx.strokeStyle = '#070b08';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = p.canKick ? '#C875FF' : '#070b08';
+      ctx.lineWidth = p.canKick ? 3 : 2.5;
       ctx.beginPath();
       ctx.roundRect(cx - r, cy - r, r * 2, r * 2, p.isBot ? 4 : 9);
       ctx.fill();
       ctx.stroke();
 
-      // Visor oriented by facing direction
       const vx = p.facing === 'left' ? -5 : p.facing === 'right' ? 5 : 0;
       const vy = p.facing === 'up' ? -5 : p.facing === 'down' ? 4 : 0;
       ctx.fillStyle = '#09110d';
       ctx.fillRect(cx - 8 + vx * 0.6, cy - 4 + vy * 0.6, 16, 7);
-      // Glowing cyber eyes
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(cx - 5 + vx * 0.7, cy - 2 + vy * 0.7, 3, 3);
       ctx.fillRect(cx + 2 + vx * 0.7, cy - 2 + vy * 0.7, 3, 3);
 
-      // Name + [BOT] indicator above sprite
       const tag = p.isBot ? `[BOT] ${p.nick}` : p.nick;
       ctx.font = 'bold 10px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
@@ -720,7 +928,10 @@
 
     let savedNick = 'HiroPC';
     try {
-      savedNick = localStorage.getItem(NICK_KEY) || document.getElementById('hdr-nick')?.textContent?.trim() || 'HiroPC';
+      savedNick =
+        localStorage.getItem(NICK_KEY) ||
+        document.getElementById('hdr-nick')?.textContent?.trim() ||
+        'HiroPC';
     } catch {}
 
     container.innerHTML = `
@@ -728,7 +939,9 @@
         <div class="cb-topbar">
           <div class="cb-topbar__left">
             <span class="cb-badge" id="cb-status-badge">LOBBY · 0/4</span>
+            <span class="cb-badge cb-badge--sd is-hidden" id="cb-sd-badge">☠ MORTE SÚBITA</span>
             <span class="cb-badge cb-badge--sse" id="cb-sse-badge">CONECTANDO...</span>
+            <span class="cb-badge cb-badge--pad" id="cb-gamepad-badge">🎮 0 USB/BT</span>
           </div>
           <div class="cb-topbar__right">
             <button type="button" class="btn btn--sm is-hidden" id="cb-btn-lobby-top">← Voltar ao Lobby</button>
@@ -742,10 +955,28 @@
             <section class="cb-panel">
               <h3 class="cb-panel__title">
                 <span>SLOTS DA ARENA (1–4 JOGADORES + BOTS)</span>
-                <span>13×11 CLÁSSICO</span>
+                <span>SNES GRID v2</span>
               </h3>
 
               <div class="cb-slots-grid" id="cb-slots-grid"></div>
+
+              <div class="cb-panel__title" style="margin-top:4px">
+                <span>MODO DE ARENA</span>
+              </div>
+              <div class="cb-arena-modes" id="cb-arena-modes">
+                <button type="button" class="cb-arena-btn is-selected" data-arena-mode="classic">
+                  <strong>🧱 Clássico</strong>
+                  <span>Grade SNES limpa com pilares fixos</span>
+                </button>
+                <button type="button" class="cb-arena-btn" data-arena-mode="ice_conveyors">
+                  <strong>❄️ Gelo &amp; Esteiras</strong>
+                  <span>Piso escorregadio + esteiras móveis</span>
+                </button>
+                <button type="button" class="cb-arena-btn" data-arena-mode="sudden_death">
+                  <strong>☠️ Morte Súbita</strong>
+                  <span>Paredes fechando as bordas no tempo</span>
+                </button>
+              </div>
 
               <div class="cb-join-row">
                 <input type="text" class="cb-input" id="cb-pc-nick" maxlength="16" value="${escapeHtml(savedNick)}" placeholder="Seu apelido no PC..." />
@@ -773,19 +1004,20 @@
 
             <section class="cb-panel cb-qr-card">
               <h3 class="cb-panel__title" style="width:100%">
-                <span>📱 CONTROLE NO CELULAR (LAN)</span>
+                <span>📱 CONTROLE UNIVERSAL (/pad)</span>
               </h3>
               <div class="cb-qr-box" id="cb-qr-box">
                 <span style="color:#070b08;font-size:11px">Gerando QR...</span>
               </div>
               <div class="cb-qr-url" id="cb-qr-url">Carregando endereço LAN...</div>
               <div class="cb-qr-actions">
-                <button type="button" class="btn btn--sm" id="cb-btn-copy-pad">⎘ Copiar Link</button>
-                <button type="button" class="btn btn--pqc btn--sm" id="cb-btn-open-pad">↗ Abrir Pad</button>
+                <button type="button" class="btn btn--sm" id="cb-btn-copy-pad">⎘ Copiar /pad</button>
+                <button type="button" class="btn btn--pqc btn--sm" id="cb-btn-open-pad">↗ Abrir /pad</button>
               </div>
               <div class="cb-keys-hint">
-                <div><strong>Teclado PC:</strong> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ou <kbd>Setas</kbd> para mover · <kbd>Espaço</kbd> para soltar bomba.</div>
-                <div style="margin-top:4px"><strong>Celular:</strong> Escaneie o QR Code no mesmo Wi-Fi. Se a sala estiver cheia com Bots, o humano substitui um Bot automaticamente.</div>
+                <div><strong>Teclado PC:</strong> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ou <kbd>Setas</kbd> · <kbd>Espaço</kbd> = Bomba.</div>
+                <div style="margin-top:4px"><strong>USB/Bluetooth:</strong> Conecte controle Xbox/PS/8BitDo e aperte <kbd>A</kbd> ou <kbd>START</kbd>.</div>
+                <div style="margin-top:4px"><strong>Celular:</strong> Escaneie o QR para abrir o controle horizontal em Tela Cheia com D-Pad em cruz.</div>
               </div>
             </section>
           </div>
@@ -797,7 +1029,7 @@
               <canvas class="cb-canvas" id="cb-canvas" width="${LOGICAL_W}" height="${LOGICAL_H}"></canvas>
               <div class="cb-overlay is-hidden" id="cb-round-overlay">
                 <div class="cb-overlay__card">
-                  <span class="cb-overlay__kicker">CYBERBOMB // FIM DA RODADA</span>
+                  <span class="cb-overlay__kicker">CYBERBOMB v2 // FIM DA RODADA</span>
                   <h2 class="cb-overlay__title" id="cb-over-title">VENCEDOR</h2>
                   <p class="cb-overlay__sub" id="cb-over-sub"></p>
                   <div class="cb-overlay__actions">
@@ -808,8 +1040,8 @@
               </div>
             </div>
             <div class="cb-footer-tip">
-              <span><strong>Controles PC:</strong> WASD / Setas = Mover · Espaço = Bomba</span>
-              <span><strong>Power-Ups:</strong> <span style="color:#05AFF2">+B Bomba</span> · <span style="color:#F25430">+R Alcance</span> · <span style="color:#54D930">+S Velocidade</span></span>
+              <span><strong>Controles:</strong> WASD/Setas · Gamepad USB/BT · Celular /pad</span>
+              <span><strong>Power-Ups:</strong> <span style="color:#05AFF2">+B Bomba</span> · <span style="color:#F25430">+R Alcance</span> · <span style="color:#54D930">+S Velocidade</span> · <span style="color:#C875FF">👟 Chute</span></span>
             </div>
           </div>
         </div>
@@ -819,7 +1051,20 @@
     st.canvas = container.querySelector('#cb-canvas');
     st.ctx2d = st.canvas ? st.canvas.getContext('2d') : null;
 
-    // Event bindings
+    // Arena mode buttons
+    container.querySelectorAll('[data-arena-mode]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        ensureAudioCtx();
+        const mode = btn.dataset.arenaMode;
+        try {
+          await apiPost('/api/bomberman/control', { action: 'set_arena_mode', arenaMode: mode });
+          playTone(460, 620, 0.06, 'square', 0.08, 0);
+        } catch (err) {
+          showToast(err.message || 'Não foi possível trocar a arena.', true);
+        }
+      });
+    });
+
     container.querySelector('#cb-btn-mute')?.addEventListener('click', (ev) => {
       st.muted = !st.muted;
       try {
@@ -886,13 +1131,13 @@
     const startMatchHandler = async () => {
       ensureAudioCtx();
       try {
-        // Convenience: if nobody is in the room at all yet, auto-join the PC host before starting
         if (st.arena && st.arena.players.length === 0) {
           const nick = (container.querySelector('#cb-pc-nick')?.value || 'HiroPC').trim() || 'HiroPC';
           const joined = await apiPost('/api/bomberman/join', { nick, deviceType: 'pc' });
           st.pcPlayerId = joined.playerId;
           st.pcSlot = joined.slot;
         }
+        syncUniversalPadProfile();
         await apiPost('/api/bomberman/control', { action: 'start' });
       } catch (err) {
         showToast(err.message || 'Não foi possível iniciar a partida.', true);
@@ -915,7 +1160,7 @@
     container.querySelector('#cb-btn-over-lobby')?.addEventListener('click', resetHandler);
 
     container.querySelector('#cb-btn-copy-pad')?.addEventListener('click', async () => {
-      const target = st.lanUrl || `${window.location.origin}/bomberman-pad`;
+      const target = st.lanUrl || `${window.location.origin}/pad`;
       try {
         await navigator.clipboard.writeText(target);
         showToast(`Link copiado: ${target}`);
@@ -925,11 +1170,14 @@
     });
 
     container.querySelector('#cb-btn-open-pad')?.addEventListener('click', () => {
-      const target = st.lanUrl || `${window.location.origin}/bomberman-pad`;
+      const target = st.lanUrl || `${window.location.origin}/pad`;
       window.open(target, '_blank', 'noopener,noreferrer');
     });
 
     bindKeyboardOnce();
+    bindGamepadOnce();
+    updateGamepadBadge();
+    syncUniversalPadProfile();
     void refreshLanQr();
     connectSse();
     if (!st.rafId) {
@@ -938,21 +1186,24 @@
   }
 
   function openCyberBombApp() {
+    syncUniversalPadProfile();
     OS.wm?.openCustomWindow({
       id: 'cyberbomb',
-      title: 'CyberBomb // Arena Multiplayer LAN',
+      title: 'CyberBomb v2 // Arena SNES LAN',
       shortTitle: 'CyberBomb',
       icon: '💣',
-      tag: 'GAME · 1–4P + BOTS',
+      tag: 'SNES · 1–4P + BOTS',
       accent: '#F25430',
-      width: 960,
-      height: 660,
+      width: 980,
+      height: 680,
       persistent: true,
       mount: mountCyberBombWindow,
     });
   }
 
   function init() {
+    OS.mountCyberBombInto = mountCyberBombWindow;
+    OS.syncCyberBombPadProfile = syncUniversalPadProfile;
     OS.registerNativeApp?.('cyberbomb', openCyberBombApp);
   }
 

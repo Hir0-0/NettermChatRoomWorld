@@ -373,18 +373,22 @@ describe('CyberBomb (Bomberman) — Stage 1 REA Engine, Bot AI & HTTP/SSE Routes
 
     const baseUrl = startedServer.url;
 
-    // 1. GET /bomberman-pad returns 200 with real Stage 2 multi-touch gamepad HTML + static assets
-    const padRes = await fetch(`${baseUrl}/bomberman-pad`);
-    expect(padRes.status).toBe(200);
-    expect(padRes.headers.get('content-type')).toContain('text/html');
-    const padHtml = await padRes.text();
-    expect(padHtml).toContain('id="pad-dpad"');
-    expect(padHtml).toContain('id="pad-bomb-btn"');
-    expect(padHtml).toContain('/os/bomberman-pad.js');
+    // 1. GET /pad and GET /bomberman-pad return 200 with Universal Horizontal Pad HTML + static assets
+    for (const padRoute of ['/pad', '/bomberman-pad']) {
+      const padRes = await fetch(`${baseUrl}${padRoute}`);
+      expect(padRes.status).toBe(200);
+      expect(padRes.headers.get('content-type')).toContain('text/html');
+      const padHtml = await padRes.text();
+      expect(padHtml).toContain('id="pad-dpad"');
+      expect(padHtml).toContain('id="pad-bomb-btn"');
+      expect(padHtml).toContain('upad-cross');
+      expect(padHtml).toContain('/os/pad.js');
+    }
 
     for (const asset of [
-      '/os/bomberman-pad.js',
-      '/os/bomberman-pad.css',
+      '/os/pad.js',
+      '/os/pad.css',
+      '/os/gamepad-manager.js',
       '/os/bomberman-app.js',
       '/os/bomberman.css',
     ]) {
@@ -392,17 +396,68 @@ describe('CyberBomb (Bomberman) — Stage 1 REA Engine, Bot AI & HTTP/SSE Routes
       expect(assetRes.status).toBe(200);
     }
 
+    // 1b. Universal Pad API (/api/pad/state, /api/pad/profile, /api/pad/input, /api/pad/stream)
+    const padStateRes = await fetch(`${baseUrl}/api/pad/state`);
+    const padStateJson = (await padStateRes.json()) as {
+      ok: boolean;
+      profile: { gameId: string; layout: string };
+    };
+    expect(padStateRes.status).toBe(200);
+    expect(padStateJson.ok).toBe(true);
+    expect(padStateJson.profile.layout).toBe('bomberman');
+
+    const padSseChunks: string[] = [];
+    let closePadSse: (() => void) | null = null;
+    const padSseReady = new Promise<void>((resolve, reject) => {
+      const req = http.get(`${baseUrl}/api/pad/stream`, (res) => {
+        expect(res.statusCode).toBe(200);
+        res.setEncoding('utf8');
+        res.on('data', (chunk: string) => {
+          padSseChunks.push(chunk);
+          if (padSseChunks.join('').includes('"type":"pad_profile"')) {
+            resolve();
+          }
+        });
+        closePadSse = () => {
+          res.destroy();
+          req.destroy();
+        };
+      });
+      req.on('error', reject);
+    });
+    await padSseReady;
+
+    const profRes = await fetch(`${baseUrl}/api/pad/profile`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ gameId: 'snes-emu', title: 'SNES', layout: 'arcade_full' }),
+    });
+    expect(profRes.status).toBe(200);
+
+    const padInpRes = await fetch(`${baseUrl}/api/pad/input`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clientId: 'phone_1', button: 'X', pressed: true }),
+    });
+    expect(padInpRes.status).toBe(200);
+
+    await new Promise((r) => setTimeout(r, 30));
+    const combinedPadSse = padSseChunks.join('');
+    expect(combinedPadSse).toContain('"layout":"arcade_full"');
+    expect(combinedPadSse).toContain('"button":"X"');
+    if (closePadSse) (closePadSse as () => void)();
+
     const appsRes = await fetch(`${baseUrl}/api/apps`);
     const appsJson = (await appsRes.json()) as { ok: boolean; apps: Array<{ id: string; kind: string }> };
     expect(appsJson.ok).toBe(true);
     expect(appsJson.apps.some((a) => a.id === 'cyberbomb' && a.kind === 'native')).toBe(true);
 
-    // 2. GET /api/network/lan?path=/bomberman-pad returns pad targetUrl + QR SVG
-    const lanRes = await fetch(`${baseUrl}/api/network/lan?path=/bomberman-pad`);
+    // 2. GET /api/network/lan?path=/pad returns pad targetUrl + QR SVG
+    const lanRes = await fetch(`${baseUrl}/api/network/lan?path=/pad`);
     const lanJson = (await lanRes.json()) as { ok: boolean; targetUrl: string; qrSvg: string };
     expect(lanRes.status).toBe(200);
     expect(lanJson.ok).toBe(true);
-    expect(lanJson.targetUrl.endsWith('/bomberman-pad')).toBe(true);
+    expect(lanJson.targetUrl.endsWith('/pad')).toBe(true);
     expect(lanJson.qrSvg).toContain('<svg');
 
     // 3. Open SSE stream and capture initial + live events
@@ -428,7 +483,16 @@ describe('CyberBomb (Bomberman) — Stage 1 REA Engine, Bot AI & HTTP/SSE Routes
 
     await sseFirstEvent;
 
-    // 4. POST /api/bomberman/join
+    // 4. POST /api/bomberman/join + set_arena_mode
+    const modeRes = await fetch(`${baseUrl}/api/bomberman/control`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'set_arena_mode', arenaMode: 'ice_conveyors' }),
+    });
+    const modeJson = (await modeRes.json()) as { ok: boolean; state: { arenaMode: string } };
+    expect(modeRes.status).toBe(200);
+    expect(modeJson.state.arenaMode).toBe('ice_conveyors');
+
     const joinRes = await fetch(`${baseUrl}/api/bomberman/join`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -495,4 +559,125 @@ describe('CyberBomb (Bomberman) — Stage 1 REA Engine, Bot AI & HTTP/SSE Routes
       (closeSse as () => void)();
     }
   });
+
+  it('performs authentic Super Bomberman (SNES) corner snapping around pillars without snagging', () => {
+    const svc = createDeterministicService(901, 0);
+    svc.toggleAutoFill(false);
+    const p1 = svc.joinPlayer({ nick: 'SNESRunner', deviceType: 'gamepad' });
+    const p2 = svc.joinPlayer({ nick: 'P2', deviceType: 'pc' });
+    expect(p1.ok && p2.ok).toBe(true);
+    if (!p1.ok || !p2.ok) return;
+
+    svc.startMatch(901);
+    // Position player at (1.5, 2.25) — slightly below corridor row 1, overlapping pillar row 2
+    // Pressing RIGHT should smoothly corner-snap UP to y=1.5 and enter corridor (2, 1) without snagging!
+    svc.setPlayerPositionForTest(p1.value.playerId, 1.5, 2.25);
+    svc.submitInput({ playerId: p1.value.playerId, action: 'MOVE', direction: 'right' });
+
+    for (let i = 0; i < 20; i++) svc.stepTick(40);
+    const runner = svc.getState().players.find((p) => p.id === p1.value.playerId)!;
+    expect(runner.y).toBeCloseTo(1.5, 1);
+    expect(runner.x).toBeGreaterThan(2.5);
+  });
+
+  it('supports Kick power-up sliding bombs along corridors until hitting an obstacle', () => {
+    const svc = createDeterministicService(902, 0);
+    svc.toggleAutoFill(false);
+    const p1 = svc.joinPlayer({ nick: 'Kicker', deviceType: 'pc' });
+    const p2 = svc.joinPlayer({ nick: 'Rival', deviceType: 'pc' });
+    expect(p1.ok && p2.ok).toBe(true);
+    if (!p1.ok || !p2.ok) return;
+
+    svc.startMatch(902);
+    // Give Kicker the 'kick' power-up at (2, 1)
+    svc.placePowerUpForTest(2, 1, 'kick');
+    svc.setPlayerPositionForTest(p1.value.playerId, 2.5, 1.5);
+    svc.stepTick(40);
+    expect(svc.getState().players.find((p) => p.id === p1.value.playerId)?.canKick).toBe(true);
+
+    // Rival plants a bomb at (4, 1) and steps aside; brick placed at (8, 1)
+    svc.setTileForTest(8, 1, 'brick');
+    svc.setPlayerPositionForTest(p2.value.playerId, 4.5, 1.5);
+    svc.submitInput({ playerId: p2.value.playerId, action: 'PLACE_BOMB' });
+    svc.setPlayerPositionForTest(p2.value.playerId, 11.5, 9.5);
+    svc.stepTick(40);
+
+    // Kicker walks right into bomb at (4, 1) -> bomb kicks and slides to (7, 1) right before brick at (8, 1)
+    svc.setPlayerPositionForTest(p1.value.playerId, 3.5, 1.5);
+    svc.submitInput({ playerId: p1.value.playerId, action: 'MOVE', direction: 'right' });
+    for (let i = 0; i < 25; i++) svc.stepTick(40);
+
+    const bomb = svc.getState().bombs[0];
+    expect(bomb).toBeDefined();
+    expect(bomb?.x).toBe(7);
+    expect(bomb?.y).toBe(1);
+    expect(bomb?.slideDir).toBeNull();
+  });
+
+  it('runs Ice & Conveyors arena mode (ice inertia + conveyor bomb transport) and Sudden Death closing walls', () => {
+    // 1. Ice & Conveyors mode
+    const iceSvc = createDeterministicService(903, 0);
+    iceSvc.toggleAutoFill(false);
+    expect(iceSvc.setArenaMode('ice_conveyors').ok).toBe(true);
+    const p1 = iceSvc.joinPlayer({ nick: 'Skater', deviceType: 'pc' });
+    const p2 = iceSvc.joinPlayer({ nick: 'Belt', deviceType: 'pc' });
+    expect(p1.ok && p2.ok).toBe(true);
+    if (!p1.ok || !p2.ok) return;
+
+    iceSvc.startMatch(903);
+    const stIce = iceSvc.getState();
+    expect(stIce.arenaMode).toBe('ice_conveyors');
+    expect(stIce.tileModifiers.includes('ice')).toBe(true);
+    expect(stIce.tileModifiers.includes('conveyor_right')).toBe(true);
+
+    // Skater moves right on ice tile (5, 1) then STOPs -> should continue sliding with inertia
+    iceSvc.setPlayerPositionForTest(p1.value.playerId, 4.5, 1.5);
+    iceSvc.submitInput({ playerId: p1.value.playerId, action: 'MOVE', direction: 'right' });
+    iceSvc.stepTick(40);
+    const xBeforeStop = iceSvc.getState().players.find((p) => p.id === p1.value.playerId)!.x;
+    iceSvc.submitInput({ playerId: p1.value.playerId, action: 'STOP' });
+    for (let i = 0; i < 6; i++) iceSvc.stepTick(40);
+    const xAfterStop = iceSvc.getState().players.find((p) => p.id === p1.value.playerId)!.x;
+    expect(xAfterStop).toBeGreaterThan(xBeforeStop + 0.3);
+
+    // Bomb planted on conveyor_right tile (4, 3) is automatically transported rightward
+    iceSvc.setPlayerPositionForTest(p2.value.playerId, 4.5, 3.5);
+    iceSvc.submitInput({ playerId: p2.value.playerId, action: 'PLACE_BOMB' });
+    iceSvc.setPlayerPositionForTest(p2.value.playerId, 11.5, 9.5);
+    for (let i = 0; i < 15; i++) iceSvc.stepTick(40);
+    expect(iceSvc.getState().bombs[0]!.x).toBeGreaterThan(4);
+
+    // 2. Sudden Death mode with fast timer drops indestructible walls along outer border & crushes player
+    const sdSvc = new BombermanService({
+      autoStartLoop: false,
+      initialSeed: 904,
+      brickDensity: 0,
+      powerUpDropChance: 0,
+      initialArenaMode: 'sudden_death',
+      suddenDeathStartsAtMs: 120,
+      suddenDeathStepMs: 80,
+    });
+    sdSvc.toggleAutoFill(false);
+    const s1 = sdSvc.joinPlayer({ nick: 'CornerVictim', deviceType: 'pc' });
+    const s2 = sdSvc.joinPlayer({ nick: 'CenterSafe', deviceType: 'pc' });
+    expect(s1.ok && s2.ok).toBe(true);
+    if (!s1.ok || !s2.ok) return;
+
+    sdSvc.startMatch(904);
+    // Keep s1 on (1, 1) (first spiral block!) and s2 safely in the center (6, 5)
+    sdSvc.setPlayerPositionForTest(s1.value.playerId, 1.5, 1.5);
+    sdSvc.setPlayerPositionForTest(s2.value.playerId, 6.5, 5.5);
+
+    for (let i = 0; i < 10; i++) {
+      if (sdSvc.getState().status !== 'playing') break;
+      sdSvc.stepTick(40);
+    }
+
+    const sdEnd = sdSvc.getState();
+    expect(sdEnd.suddenDeathActive).toBe(true);
+    expect(sdEnd.tiles[tileIndex(1, 1)]).toBe('wall');
+    expect(sdEnd.status).toBe('round_over');
+    expect(sdEnd.winnerId).toBe(s2.value.playerId);
+  });
 });
+

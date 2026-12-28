@@ -1,0 +1,230 @@
+/* ==========================================================================
+   Cyberdeck OS // Windows-Style File Explorer Styles
+   ========================================================================== */
+
+.exp-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg-panel, #0a0f0c);
+  color: var(--text, #e8f3ea);
+  font-family: 'JetBrains Mono', monospace;
+  overflow: hidden;
+}
+
+.exp-ribbon {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: rgba(5, 9, 7, 0.94);
+  border-bottom: 1px solid rgba(84, 217, 48, 0.25);
+  flex-wrap: wrap;
+}
+
+.exp-ribbon__group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.exp-pathbar {
+  flex: 1 1 200px;
+  padding: 5px 9px;
+  background: #060a08;
+  border: 1px solid rgba(5, 175, 242, 0.35);
+  color: #05aff2;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exp-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 175px minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.exp-sidebar {
+  background: rgba(6, 11, 8, 0.92);
+  border-right: 1px solid rgba(84, 217, 48, 0.2);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+}
+
+.exp-side-title {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: #8ea696;
+  text-transform: uppercase;
+  padding: 4px 6px;
+}
+
+.exp-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 8px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #cde3d2;
+  font-family: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.exp-nav-item:hover {
+  background: rgba(84, 217, 48, 0.08);
+  border-color: rgba(84, 217, 48, 0.3);
+}
+
+.exp-nav-item.is-active {
+  background: rgba(84, 217, 48, 0.14);
+  border-color: #54d930;
+  color: #54d930;
+  font-weight: 700;
+}
+
+.exp-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.exp-table-wrap {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.exp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.exp-table th {
+  text-align: left;
+  padding: 6px 8px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8ea696;
+  border-bottom: 1px solid rgba(84, 217, 48, 0.25);
+}
+
+.exp-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  vertical-align: middle;
+}
+
+.exp-table tr:hover td {
+  background: rgba(84, 217, 48, 0.06);
+}
+
+.exp-item-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: transparent;
+  border: none;
+  color: #eef7ef;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+}
+
+.exp-item-name:hover {
+  color: #54d930;
+  text-decoration: underline;
+}
+
+.exp-row-actions {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.exp-mini-btn {
+  padding: 3px 6px;
+  font-size: 10px;
+  font-family: inherit;
+  background: #121e17;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #dcebe0;
+  cursor: pointer;
+}
+
+.exp-mini-btn:hover {
+  border-color: #54d930;
+  color: #54d930;
+}
+
+.exp-mini-btn--danger:hover {
+  border-color: #f25430;
+  color: #ff9a85;
+}
+
+.exp-editor {
+  border-top: 2px solid #54d930;
+  background: #08100b;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 45%;
+}
+
+.exp-editor.is-hidden {
+  display: none !important;
+}
+
+.exp-editor__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: #54d930;
+}
+
+.exp-editor__area {
+  width: 100%;
+  min-height: 110px;
+  flex: 1 1 auto;
+  padding: 8px;
+  background: #050907;
+  border: 1px solid rgba(84, 217, 48, 0.3);
+  color: #eaf5eb;
+  font-family: inherit;
+  font-size: 12px;
+  resize: vertical;
+}
+
+@media (max-width: 768px) {
+  .exp-body {
+    grid-template-columns: 1fr;
+  }
+  .exp-sidebar {
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: none;
+    border-bottom: 1px solid rgba(84, 217, 48, 0.2);
+  }
+  .exp-side-title {
+    display: none;
+  }
+}

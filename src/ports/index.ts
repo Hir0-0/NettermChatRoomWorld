@@ -119,3 +119,7 @@ export interface TerminalOutputPort {
 }
 
 export type { BombermanServicePort, BombermanStateListener } from './bomberman-port.js';
+export type { PadHubServicePort, PadHubListener } from './pad-port.js';
+export type { EmulatorSaveStatePort } from './emulator-port.js';
+export type { RemoteBrowserPort, BrowserEventListener } from './browser-port.js';
+export type { ArcadeGamesServicePort, ArcadeStateListener } from './arcade-games-port.js';

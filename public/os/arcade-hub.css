@@ -1,0 +1,500 @@
+/* ==========================================================================
+   Cyberdeck OS // Unified Arcade / Game Hub + WebAssembly Emulators Styles
+   ========================================================================== */
+
+.ah-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg-panel, #0a0f0c);
+  color: var(--text, #e8f3ea);
+  font-family: 'JetBrains Mono', monospace;
+  overflow: hidden;
+}
+
+.ah-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  background: rgba(5, 9, 7, 0.92);
+  border-bottom: 1px solid var(--border, rgba(84, 217, 48, 0.28));
+  flex-wrap: wrap;
+}
+
+.ah-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ah-tab {
+  padding: 6px 12px;
+  background: rgba(14, 22, 17, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--text-muted, #9bb2a2);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 0.12s, color 0.12s, background 0.12s;
+}
+
+.ah-tab:hover {
+  border-color: rgba(84, 217, 48, 0.5);
+  color: #edf7ee;
+}
+
+.ah-tab.is-active {
+  background: rgba(84, 217, 48, 0.16);
+  border-color: #54d930;
+  color: #54d930;
+}
+
+.ah-nav-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.ah-chip {
+  padding: 3px 8px;
+  border: 1px solid rgba(5, 175, 242, 0.45);
+  background: rgba(5, 175, 242, 0.1);
+  color: #05aff2;
+  font-weight: 700;
+  font-size: 10px;
+}
+
+.ah-chip.is-green {
+  border-color: rgba(84, 217, 48, 0.55);
+  background: rgba(84, 217, 48, 0.12);
+  color: #54d930;
+}
+
+.ah-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.ah-view.is-hidden {
+  display: none !important;
+}
+
+/* ================= CATALOG VIEW ================= */
+.ah-catalog {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ah-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px dashed rgba(84, 217, 48, 0.25);
+  padding-bottom: 6px;
+}
+
+.ah-section-head h3 {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #54d930;
+}
+
+.ah-section-head span {
+  font-size: 11px;
+  color: var(--text-muted, #94a89a);
+}
+
+.ah-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+  gap: 12px;
+}
+
+.ah-card {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-top: 3px solid var(--card-accent, #54d930);
+  background: rgba(9, 15, 11, 0.88);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ah-card--soon {
+  opacity: 0.65;
+  border-style: dashed;
+  border-top-style: solid;
+}
+
+.ah-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ah-card__icon {
+  font-size: 22px;
+}
+
+.ah-card__tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border: 1px solid var(--card-accent, #54d930);
+  color: var(--card-accent, #54d930);
+  text-transform: uppercase;
+}
+
+.ah-card__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text, #eef5ef);
+}
+
+.ah-card__desc {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-muted, #94a89a);
+  flex: 1 1 auto;
+}
+
+/* ================= EMULATOR WORKSPACE ================= */
+.ah-emu-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(260px, 0.75fr);
+  gap: 12px;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.ah-emu-left {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.ah-emu-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid rgba(84, 217, 48, 0.25);
+  background: rgba(8, 13, 10, 0.9);
+}
+
+.ah-sys-pills,
+.ah-emu-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ah-sys-pill {
+  padding: 5px 10px;
+  background: #0d1611;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #a9bdb0;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ah-sys-pill.is-selected {
+  border-color: var(--pill-color, #54d930);
+  color: var(--pill-color, #54d930);
+  background: color-mix(in srgb, var(--pill-color, #54d930) 14%, transparent);
+}
+
+.ah-rom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px dashed rgba(5, 175, 242, 0.45);
+  background: rgba(5, 175, 242, 0.06);
+  font-size: 11px;
+}
+
+.ah-rom-bar.is-dragover {
+  border-color: #54d930;
+  background: rgba(84, 217, 48, 0.14);
+}
+
+.ah-rom-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.ah-rom-name {
+  font-weight: 700;
+  color: #05aff2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Cyberdeck Arcade Bezel + Emulator Frame */
+.ah-cabinet {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 290px;
+  display: flex;
+  flex-direction: column;
+  background: #040705;
+  border: 2px solid rgba(84, 217, 48, 0.35);
+  overflow: hidden;
+}
+
+.ah-cabinet.has-bezel {
+  padding: 12px 14px 10px;
+  background: linear-gradient(160deg, #16221b 0%, #09100c 52%, #131c16 100%);
+  border: 3px solid #2b4434;
+  box-shadow:
+    inset 0 0 28px rgba(0, 0, 0, 0.85),
+    0 0 24px rgba(84, 217, 48, 0.14);
+}
+
+.ah-bezel-head {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: #54d930;
+  margin-bottom: 6px;
+}
+
+.ah-cabinet.has-bezel .ah-bezel-head {
+  display: flex;
+}
+
+.ah-emu-iframe {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 250px;
+  border: 1px solid rgba(84, 217, 48, 0.25);
+  background: #050806;
+}
+
+/* Right sidebar: Save States + /pad QR */
+.ah-emu-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.ah-side-box {
+  border: 1px solid rgba(84, 217, 48, 0.25);
+  background: rgba(8, 14, 10, 0.86);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ah-side-box h4 {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #54d930;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ah-slots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ah-save-slot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  background: rgba(5, 9, 7, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 11px;
+}
+
+.ah-save-slot.has-data {
+  border-left: 3px solid #54d930;
+}
+
+.ah-save-slot__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ah-save-slot__meta small {
+  font-size: 10px;
+  color: var(--text-muted, #8ea696);
+}
+
+.ah-save-slot__btns {
+  display: flex;
+  gap: 4px;
+}
+
+.ah-mini-btn {
+  padding: 4px 7px;
+  font-size: 10px;
+  font-family: inherit;
+  font-weight: 700;
+  background: #132018;
+  border: 1px solid rgba(84, 217, 48, 0.4);
+  color: #e6f5e8;
+  cursor: pointer;
+}
+
+.ah-mini-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.ah-mini-btn--danger {
+  border-color: rgba(242, 84, 48, 0.5);
+  color: #ff9a85;
+}
+
+.ah-pad-qr-mini {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.ah-pad-qr-mini__svg {
+  width: 126px;
+  height: 126px;
+  padding: 6px;
+  background: #ffffff;
+  border: 2px solid #05aff2;
+}
+
+.ah-pad-qr-mini__svg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ah-keymap {
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--text-muted, #94a89a);
+}
+
+.ah-keymap kbd {
+  padding: 1px 4px;
+  border: 1px solid rgba(5, 175, 242, 0.45);
+  background: rgba(5, 175, 242, 0.1);
+  color: #05aff2;
+}
+
+/* ================= STAGE 5 NATIVE ARCADE GAMES ARENA ================= */
+.ah-arena-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(240px, 0.7fr);
+  gap: 12px;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.ah-arena-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.ah-game-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ah-arena-canvas-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 290px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #040806;
+  border: 2px solid rgba(84, 217, 48, 0.4);
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.85);
+  overflow: hidden;
+}
+
+.ah-arena-canvas {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.ah-arena-headline {
+  padding: 6px 10px;
+  border: 1px solid rgba(5, 175, 242, 0.35);
+  background: rgba(5, 175, 242, 0.08);
+  color: #e8f3ea;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 860px) {
+  .ah-emu-layout,
+  .ah-arena-layout {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+}
+

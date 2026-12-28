@@ -194,6 +194,7 @@
     grid.innerHTML = '';
 
     for (const app of state.apps) {
+      if (app.hiddenFromDesktop) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'desktop-icon';
@@ -236,11 +237,11 @@
     const mobileTools = [
       {
         icon: '🎮',
-        label: 'Controle Bomb',
+        label: 'Controle /pad',
         cat: 'GAMEPAD',
         accent: '#F25430',
         onClick: () => {
-          window.location.href = '/bomberman-pad';
+          window.location.href = '/pad';
         },
       },
       {

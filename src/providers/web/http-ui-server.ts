@@ -19,12 +19,48 @@ import type { GitHubSessionProvider } from '../github/github-session-provider.js
 import type { RssCategoryId, RssFeedProvider } from '../rss/rss-feed-provider.js';
 import type { TelemetryProvider } from '../telemetry/telemetry-provider.js';
 import type { OpenMeteoProvider } from '../weather/open-meteo-provider.js';
+import type { ArcadeGamesServicePort } from '../../ports/arcade-games-port.js';
 import type { BombermanServicePort } from '../../ports/bomberman-port.js';
+import type { RemoteBrowserPort } from '../../ports/browser-port.js';
+import type { EmulatorSaveStatePort } from '../../ports/emulator-port.js';
+import type { PadHubServicePort } from '../../ports/pad-port.js';
+import {
+  parseArcadeControlRequest,
+  parseArcadeInputRequest,
+  parseArcadeSelectRequest,
+} from '../../contracts/arcade-games-contract.js';
 import {
   parseControlRequest,
   parseInputRequest,
   parseJoinRequest,
 } from '../../contracts/bomberman-contract.js';
+import {
+  parseBookmarkCreateRequest,
+  parseBrowserInputRequest,
+  parseCreateSessionRequest,
+  parseNavigateRequest,
+  parseProxyConfigRequest,
+} from '../../contracts/browser-contract.js';
+import {
+  parseSaveStateBinaryMeta,
+  parseSaveStateJsonRequest,
+  parseSlotNumber,
+} from '../../contracts/emulator-contract.js';
+import {
+  parsePadInputRequest,
+  parsePadProfileRequest,
+} from '../../contracts/pad-contract.js';
+import { MAX_SAVE_STATE_BYTES } from '../../domain/emulator-types.js';
+import {
+  MAX_OS_STORAGE_FILE_BYTES,
+  type OsStorageProvider,
+} from '../storage/os-storage-provider.js';
+import {
+  buildDocxBuffer,
+  buildPdfBuffer,
+  extractTextFromPdfBuffer,
+  parseDocxBuffer,
+} from '../office/office-codec.js';
 import { buildLanDiscoverySnapshot, type LanInterfaceInfo } from '../network/lan-discovery.js';
 import { generateQrCodeSvg } from '../network/qr-generator.js';
 import {
@@ -94,6 +130,11 @@ export class HttpUiServer {
   private readonly telemetryProvider?: TelemetryProvider;
   private readonly sandboxProvider?: CifraChainSandboxProvider;
   private readonly bombermanService?: BombermanServicePort;
+  private readonly padHubService?: PadHubServicePort;
+  private readonly emulatorSaveStore?: EmulatorSaveStatePort;
+  private readonly browserProvider?: RemoteBrowserPort;
+  private readonly osStorageProvider?: OsStorageProvider;
+  private readonly arcadeGamesService?: ArcadeGamesServicePort;
   private readonly wifiBridge: WifiBridgeStore;
   private readonly publicDir: string;
   private readonly host: string;
@@ -102,7 +143,11 @@ export class HttpUiServer {
   private boundPort = 0;
   private readonly sseClients = new Set<http.ServerResponse>();
   private readonly bombermanSseClients = new Set<http.ServerResponse>();
+  private readonly padSseClients = new Set<http.ServerResponse>();
+  private readonly arcadeSseClients = new Set<http.ServerResponse>();
   private unsubscribeBomberman: (() => void) | null = null;
+  private unsubscribePadHub: (() => void) | null = null;
+  private unsubscribeArcade: (() => void) | null = null;
   private sseHeartbeatTimer: NodeJS.Timeout | null = null;
   private readonly onUiEvent: (event: unknown) => void;
 
@@ -116,6 +161,11 @@ export class HttpUiServer {
     telemetryProvider?: TelemetryProvider;
     sandboxProvider?: CifraChainSandboxProvider;
     bombermanService?: BombermanServicePort;
+    padHubService?: PadHubServicePort;
+    emulatorSaveStore?: EmulatorSaveStatePort;
+    browserProvider?: RemoteBrowserPort;
+    osStorageProvider?: OsStorageProvider;
+    arcadeGamesService?: ArcadeGamesServicePort;
     wifiBridge?: WifiBridgeStore;
     publicDir: string;
     host?: string;
@@ -130,6 +180,11 @@ export class HttpUiServer {
     this.telemetryProvider = deps.telemetryProvider;
     this.sandboxProvider = deps.sandboxProvider;
     this.bombermanService = deps.bombermanService;
+    this.padHubService = deps.padHubService;
+    this.emulatorSaveStore = deps.emulatorSaveStore;
+    this.browserProvider = deps.browserProvider;
+    this.osStorageProvider = deps.osStorageProvider;
+    this.arcadeGamesService = deps.arcadeGamesService;
     this.wifiBridge = deps.wifiBridge ?? new WifiBridgeStore();
     this.publicDir = path.resolve(deps.publicDir);
     this.host = deps.host ?? '0.0.0.0';
@@ -153,6 +208,26 @@ export class HttpUiServer {
     if (this.bombermanSseClients.size === 0) return;
     const data = `data: ${JSON.stringify(event)}\n\n`;
     for (const client of this.bombermanSseClients) {
+      if (!client.writableEnded) {
+        client.write(data);
+      }
+    }
+  }
+
+  private broadcastPadSse(event: unknown): void {
+    if (this.padSseClients.size === 0) return;
+    const data = `data: ${JSON.stringify(event)}\n\n`;
+    for (const client of this.padSseClients) {
+      if (!client.writableEnded) {
+        client.write(data);
+      }
+    }
+  }
+
+  private broadcastArcadeSse(event: unknown): void {
+    if (this.arcadeSseClients.size === 0) return;
+    const data = `data: ${JSON.stringify(event)}\n\n`;
+    for (const client of this.arcadeSseClients) {
       if (!client.writableEnded) {
         client.write(data);
       }
@@ -194,6 +269,16 @@ export class HttpUiServer {
         this.broadcastBombermanSse({ type: 'bomberman_state', state });
       });
     }
+    if (this.padHubService && !this.unsubscribePadHub) {
+      this.unsubscribePadHub = this.padHubService.subscribe((event) => {
+        this.broadcastPadSse(event);
+      });
+    }
+    if (this.arcadeGamesService && !this.unsubscribeArcade) {
+      this.unsubscribeArcade = this.arcadeGamesService.subscribe((state) => {
+        this.broadcastArcadeSse({ type: 'arcade_state', state });
+      });
+    }
     if (!this.sseHeartbeatTimer) {
       this.sseHeartbeatTimer = setInterval(() => {
         for (const client of this.sseClients) {
@@ -202,6 +287,16 @@ export class HttpUiServer {
           }
         }
         for (const client of this.bombermanSseClients) {
+          if (!client.writableEnded) {
+            client.write(': keepalive\n\n');
+          }
+        }
+        for (const client of this.padSseClients) {
+          if (!client.writableEnded) {
+            client.write(': keepalive\n\n');
+          }
+        }
+        for (const client of this.arcadeSseClients) {
           if (!client.writableEnded) {
             client.write(': keepalive\n\n');
           }
@@ -233,7 +328,20 @@ export class HttpUiServer {
       this.unsubscribeBomberman();
       this.unsubscribeBomberman = null;
     }
+    if (this.unsubscribePadHub) {
+      this.unsubscribePadHub();
+      this.unsubscribePadHub = null;
+    }
+    if (this.unsubscribeArcade) {
+      this.unsubscribeArcade();
+      this.unsubscribeArcade = null;
+    }
     this.bombermanService?.dispose();
+    this.arcadeGamesService?.dispose();
+    this.padHubService?.dispose();
+    if (this.browserProvider) {
+      await this.browserProvider.dispose();
+    }
     this.controller.off('ui-event', this.onUiEvent);
     for (const res of this.sseClients) {
       if (!res.writableEnded) res.end();
@@ -243,6 +351,14 @@ export class HttpUiServer {
       if (!res.writableEnded) res.end();
     }
     this.bombermanSseClients.clear();
+    for (const res of this.padSseClients) {
+      if (!res.writableEnded) res.end();
+    }
+    this.padSseClients.clear();
+    for (const res of this.arcadeSseClients) {
+      if (!res.writableEnded) res.end();
+    }
+    this.arcadeSseClients.clear();
     await this.controller.disconnect(true);
     if (this.server) {
       const srv = this.server;
@@ -1032,10 +1148,195 @@ export class HttpUiServer {
         return;
       }
 
-      if (method === 'GET' && pathname === '/bomberman-pad') {
-        const padPath = path.resolve(this.publicDir, 'os', 'bomberman-pad.html');
+      // Universal Horizontal Mobile Controller (/pad + /api/pad/*)
+      if (method === 'GET' && pathname === '/api/pad/state' && this.padHubService) {
+        sendJson(res, 200, { ok: true, profile: this.padHubService.getProfile() });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/pad/profile' && this.padHubService) {
+        const body = await readJsonBody<unknown>(req);
+        const parsed = parsePadProfileRequest(body);
+        if (!parsed.ok) {
+          sendJson(res, 400, { ok: false, error: parsed.error.message });
+          return;
+        }
+        const profile = this.padHubService.setProfile(parsed.value);
+        sendJson(res, 200, { ok: true, profile });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/pad/input' && this.padHubService) {
+        const body = await readJsonBody<unknown>(req);
+        const parsed = parsePadInputRequest(body);
+        if (!parsed.ok) {
+          sendJson(res, 400, { ok: false, error: parsed.error.message });
+          return;
+        }
+        const input = this.padHubService.publishInput(parsed.value);
+        sendJson(res, 200, { ok: true, input });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/pad/stream' && this.padHubService) {
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+        });
+        res.write(
+          `data: ${JSON.stringify({ type: 'pad_profile', profile: this.padHubService.getProfile() })}\n\n`,
+        );
+        this.padSseClients.add(res);
+        req.on('close', () => {
+          this.padSseClients.delete(res);
+        });
+        return;
+      }
+
+      if (method === 'GET' && (pathname === '/pad' || pathname === '/bomberman-pad')) {
+        const universalPadPath = path.resolve(this.publicDir, 'os', 'pad.html');
+        const legacyPadPath = path.resolve(this.publicDir, 'os', 'bomberman-pad.html');
+        for (const candidate of [universalPadPath, legacyPadPath]) {
+          try {
+            const html = await fs.readFile(candidate);
+            res.writeHead(200, {
+              'Content-Type': 'text/html; charset=utf-8',
+              'Cache-Control': 'no-cache',
+            });
+            res.end(html);
+            return;
+          } catch {
+            // Try fallback
+          }
+        }
+        sendJson(res, 404, { ok: false, error: 'Pagina do controle mobile nao encontrada.' });
+        return;
+      }
+
+      // Stage 2 (v2) — WebAssembly Emulators (GBA / SNES / Arcade) & Server Save States
+      if (method === 'GET' && pathname === '/api/emulators/systems' && this.emulatorSaveStore) {
+        let hasLocalEjs = false;
         try {
-          const html = await fs.readFile(padPath);
+          await fs.access(path.resolve(this.publicDir, 'vendor', 'emulatorjs', 'loader.js'));
+          hasLocalEjs = true;
+        } catch {
+          hasLocalEjs = false;
+        }
+        sendJson(res, 200, {
+          ok: true,
+          systems: this.emulatorSaveStore.listSystems(),
+          loaderBase: hasLocalEjs
+            ? '/vendor/emulatorjs/'
+            : 'https://cdn.emulatorjs.org/stable/data/',
+        });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/emulators/saves' && this.emulatorSaveStore) {
+        const gameKey = urlObj.searchParams.get('gameKey') ?? undefined;
+        const saves = await this.emulatorSaveStore.listSaveStates(gameKey);
+        sendJson(res, 200, { ok: true, saves });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/emulators/saves' && this.emulatorSaveStore) {
+        const contentType = String(req.headers['content-type'] ?? '').toLowerCase();
+        let parsed;
+        if (contentType.includes('application/json')) {
+          const body = await readJsonBody<unknown>(req);
+          parsed = parseSaveStateJsonRequest(body);
+        } else {
+          const rawData = await readRawBody(req, MAX_SAVE_STATE_BYTES);
+          const decodeHeader = (h: string | string[] | undefined): string => {
+            const val = typeof h === 'string' ? h : Array.isArray(h) ? h[0] ?? '' : '';
+            try {
+              return decodeURIComponent(val);
+            } catch {
+              return val;
+            }
+          };
+          parsed = parseSaveStateBinaryMeta({
+            gameKey: decodeHeader(req.headers['x-game-key']) || urlObj.searchParams.get('gameKey') || '',
+            system: decodeHeader(req.headers['x-system']) || urlObj.searchParams.get('system') || '',
+            gameTitle: decodeHeader(req.headers['x-game-title']) || urlObj.searchParams.get('gameTitle') || '',
+            slot: decodeHeader(req.headers['x-slot']) || urlObj.searchParams.get('slot') || '',
+            data: rawData,
+          });
+        }
+        if (!parsed.ok) {
+          sendJson(res, 400, { ok: false, error: parsed.error.message });
+          return;
+        }
+        const saved = await this.emulatorSaveStore.saveState(parsed.value);
+        if (!saved.ok) {
+          sendJson(res, 500, { ok: false, error: saved.error.message });
+          return;
+        }
+        const saves = await this.emulatorSaveStore.listSaveStates(saved.value.gameKey);
+        sendJson(res, 201, { ok: true, save: saved.value, saves });
+        return;
+      }
+
+      if (
+        (method === 'GET' || method === 'DELETE') &&
+        pathname.startsWith('/api/emulators/saves/') &&
+        this.emulatorSaveStore
+      ) {
+        const segments = pathname
+          .slice('/api/emulators/saves/'.length)
+          .split('/')
+          .filter(Boolean)
+          .map((s) => decodeURIComponent(s));
+        if (segments.length !== 2) {
+          sendJson(res, 400, { ok: false, error: 'Use /api/emulators/saves/:gameKey/:slot' });
+          return;
+        }
+        const [gameKey, rawSlot] = segments;
+        const slotParsed = parseSlotNumber(rawSlot);
+        if (!slotParsed.ok) {
+          sendJson(res, 400, { ok: false, error: slotParsed.error.message });
+          return;
+        }
+
+        if (method === 'GET') {
+          const loaded = await this.emulatorSaveStore.loadSaveState(gameKey!, slotParsed.value);
+          if (!loaded.ok) {
+            sendJson(res, 404, { ok: false, error: loaded.error.message });
+            return;
+          }
+          if (urlObj.searchParams.get('raw') === '1') {
+            res.writeHead(200, {
+              'Content-Type': 'application/octet-stream',
+              'Content-Length': String(loaded.value.data.length),
+              'Cache-Control': 'no-store',
+            });
+            res.end(loaded.value.data);
+            return;
+          }
+          sendJson(res, 200, {
+            ok: true,
+            summary: loaded.value.summary,
+            dataB64: loaded.value.data.toString('base64'),
+          });
+          return;
+        }
+
+        const deleted = await this.emulatorSaveStore.deleteSaveState(gameKey!, slotParsed.value);
+        if (!deleted.ok) {
+          sendJson(res, 404, { ok: false, error: deleted.error.message });
+          return;
+        }
+        const saves = await this.emulatorSaveStore.listSaveStates(gameKey!);
+        sendJson(res, 200, { ok: true, saves });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/emulator-frame') {
+        const framePath = path.resolve(this.publicDir, 'os', 'emulator-frame.html');
+        try {
+          const html = await fs.readFile(framePath);
           res.writeHead(200, {
             'Content-Type': 'text/html; charset=utf-8',
             'Cache-Control': 'no-cache',
@@ -1043,17 +1344,585 @@ export class HttpUiServer {
           res.end(html);
           return;
         } catch {
-          const stub =
-            '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>' +
-            '<title>CyberBomb Pad</title></head><body style="background:#0a0d0a;color:#54D930;font-family:monospace;padding:24px">' +
-            '<h1>CYBERBOMB // MOBILE PAD</h1><p>Núcleo REA ativo (Etapa 1). O controle tátil multi-touch será montado na Etapa 2.</p></body></html>';
-          res.writeHead(200, {
-            'Content-Type': 'text/html; charset=utf-8',
-            'Cache-Control': 'no-cache',
-          });
-          res.end(stub);
+          sendJson(res, 404, { ok: false, error: 'Player do emulador nao encontrado.' });
           return;
         }
+      }
+
+      // Stage 3 (v2) — CyberBrowser (Remote Headless Chromium via CDP + VPN/Proxy + Tracker Blocker)
+      if (method === 'GET' && pathname === '/api/browser/status' && this.browserProvider) {
+        const [bookmarks, downloads] = await Promise.all([
+          this.browserProvider.listBookmarks(),
+          this.browserProvider.listDownloads(),
+        ]);
+        sendJson(res, 200, {
+          ok: true,
+          status: this.browserProvider.getStatus(),
+          sessions: this.browserProvider.listSessions(),
+          bookmarks,
+          downloads,
+        });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/browser/sessions' && this.browserProvider) {
+        sendJson(res, 200, {
+          ok: true,
+          sessions: this.browserProvider.listSessions(),
+          status: this.browserProvider.getStatus(),
+        });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/browser/sessions' && this.browserProvider) {
+        const body = await readJsonBody<unknown>(req);
+        const parsed = parseCreateSessionRequest(body);
+        if (!parsed.ok) {
+          sendJson(res, 400, { ok: false, error: parsed.error.message });
+          return;
+        }
+        const created = await this.browserProvider.createSession(parsed.value);
+        if (!created.ok) {
+          const code = created.error.code === 'VALIDATION_ERROR' ? 400 : 503;
+          sendJson(res, code, { ok: false, error: created.error.message });
+          return;
+        }
+        sendJson(res, 201, {
+          ok: true,
+          session: created.value,
+          sessions: this.browserProvider.listSessions(),
+          status: this.browserProvider.getStatus(),
+        });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/browser/proxy' && this.browserProvider) {
+        const body = await readJsonBody<unknown>(req);
+        const parsed = parseProxyConfigRequest(body);
+        if (!parsed.ok) {
+          sendJson(res, 400, { ok: false, error: parsed.error.message });
+          return;
+        }
+        const configured = await this.browserProvider.configureProxy(parsed.value);
+        if (!configured.ok) {
+          sendJson(res, 400, { ok: false, error: configured.error.message });
+          return;
+        }
+        sendJson(res, 200, { ok: true, proxy: configured.value });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/browser/exit-ip' && this.browserProvider) {
+        const proxy = await this.browserProvider.refreshExitIp();
+        sendJson(res, 200, { ok: true, proxy });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/browser/bookmarks' && this.browserProvider) {
+        const bookmarks = await this.browserProvider.listBookmarks();
+        sendJson(res, 200, { ok: true, bookmarks });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/browser/bookmarks' && this.browserProvider) {
+        const body = await readJsonBody<unknown>(req);
+        const parsed = parseBookmarkCreateRequest(body);
+        if (!parsed.ok) {
+          sendJson(res, 400, { ok: false, error: parsed.error.message });
+          return;
+        }
+        const added = await this.browserProvider.addBookmark(parsed.value);
+        if (!added.ok) {
+          sendJson(res, 400, { ok: false, error: added.error.message });
+          return;
+        }
+        const bookmarks = await this.browserProvider.listBookmarks();
+        sendJson(res, 201, { ok: true, bookmark: added.value, bookmarks });
+        return;
+      }
+
+      if (
+        method === 'DELETE' &&
+        pathname.startsWith('/api/browser/bookmarks/') &&
+        this.browserProvider
+      ) {
+        const bmId = decodeURIComponent(pathname.slice('/api/browser/bookmarks/'.length));
+        const removed = await this.browserProvider.removeBookmark(bmId);
+        if (!removed.ok) {
+          sendJson(res, 404, { ok: false, error: removed.error.message });
+          return;
+        }
+        const bookmarks = await this.browserProvider.listBookmarks();
+        sendJson(res, 200, { ok: true, bookmarks });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/browser/downloads' && this.browserProvider) {
+        const downloads = await this.browserProvider.listDownloads();
+        sendJson(res, 200, { ok: true, downloads });
+        return;
+      }
+
+      if (
+        method === 'GET' &&
+        pathname.startsWith('/api/browser/downloads/') &&
+        this.browserProvider
+      ) {
+        const fileName = decodeURIComponent(pathname.slice('/api/browser/downloads/'.length));
+        const found = await this.browserProvider.getDownloadFile(fileName);
+        if (!found.ok) {
+          sendJson(res, 404, { ok: false, error: found.error.message });
+          return;
+        }
+        const safeName = found.value.fileName.replace(/["\\\r\n]/g, '_');
+        res.writeHead(200, {
+          'Content-Type': 'application/octet-stream',
+          'Content-Length': String(found.value.data.length),
+          'Content-Disposition': `attachment; filename="${safeName}"`,
+          'Cache-Control': 'no-store',
+        });
+        res.end(found.value.data);
+        return;
+      }
+
+      if (pathname.startsWith('/api/browser/sessions/') && this.browserProvider) {
+        const rest = pathname.slice('/api/browser/sessions/'.length).split('/').filter(Boolean);
+        const sessionId = decodeURIComponent(rest[0] ?? '');
+        const sub = rest[1] ?? '';
+
+        if (method === 'DELETE' && !sub) {
+          const closed = await this.browserProvider.closeSession(sessionId);
+          if (!closed.ok) {
+            sendJson(res, 404, { ok: false, error: closed.error.message });
+            return;
+          }
+          sendJson(res, 200, {
+            ok: true,
+            sessions: this.browserProvider.listSessions(),
+            status: this.browserProvider.getStatus(),
+          });
+          return;
+        }
+
+        if (method === 'POST' && sub === 'navigate') {
+          const body = await readJsonBody<unknown>(req);
+          const parsed = parseNavigateRequest(body);
+          if (!parsed.ok) {
+            sendJson(res, 400, { ok: false, error: parsed.error.message });
+            return;
+          }
+          const nav = await this.browserProvider.navigate(sessionId, parsed.value);
+          if (!nav.ok) {
+            sendJson(res, 400, { ok: false, error: nav.error.message });
+            return;
+          }
+          sendJson(res, 200, { ok: true, session: nav.value });
+          return;
+        }
+
+        if (method === 'POST' && (sub === 'back' || sub === 'forward' || sub === 'reload')) {
+          const op =
+            sub === 'back'
+              ? await this.browserProvider.goBack(sessionId)
+              : sub === 'forward'
+              ? await this.browserProvider.goForward(sessionId)
+              : await this.browserProvider.reload(sessionId);
+          if (!op.ok) {
+            sendJson(res, 400, { ok: false, error: op.error.message });
+            return;
+          }
+          sendJson(res, 200, { ok: true, session: op.value });
+          return;
+        }
+
+        if (method === 'POST' && sub === 'blocker') {
+          const body = await readJsonBody<{ enabled?: boolean }>(req);
+          const toggled = await this.browserProvider.toggleTrackerBlocker(sessionId, body.enabled);
+          if (!toggled.ok) {
+            sendJson(res, 400, { ok: false, error: toggled.error.message });
+            return;
+          }
+          sendJson(res, 200, { ok: true, session: toggled.value });
+          return;
+        }
+
+        if (method === 'POST' && sub === 'new-identity') {
+          const fresh = await this.browserProvider.newIdentity(sessionId);
+          if (!fresh.ok) {
+            sendJson(res, 400, { ok: false, error: fresh.error.message });
+            return;
+          }
+          sendJson(res, 200, {
+            ok: true,
+            session: fresh.value,
+            sessions: this.browserProvider.listSessions(),
+          });
+          return;
+        }
+
+        if (method === 'POST' && sub === 'input') {
+          const body = await readJsonBody<unknown>(req);
+          const parsed = parseBrowserInputRequest(body);
+          if (!parsed.ok) {
+            sendJson(res, 400, { ok: false, error: parsed.error.message });
+            return;
+          }
+          const applied = await this.browserProvider.dispatchInput(sessionId, parsed.value);
+          if (!applied.ok) {
+            sendJson(res, 400, { ok: false, error: applied.error.message });
+            return;
+          }
+          sendJson(res, 200, { ok: true, frame: applied.value });
+          return;
+        }
+
+        if (method === 'GET' && sub === 'frame') {
+          const frame = await this.browserProvider.captureFrame(sessionId);
+          if (!frame.ok) {
+            sendJson(res, 404, { ok: false, error: frame.error.message });
+            return;
+          }
+          sendJson(res, 200, { ok: true, frame: frame.value });
+          return;
+        }
+
+        if (method === 'GET' && sub === 'stream') {
+          res.writeHead(200, {
+            'Content-Type': 'text/event-stream; charset=utf-8',
+            'Cache-Control': 'no-cache, no-transform',
+            Connection: 'keep-alive',
+            'X-Accel-Buffering': 'no',
+          });
+          const provider = this.browserProvider;
+          let closed = false;
+          let busy = false;
+
+          const pushFrame = async () => {
+            if (closed || busy || res.writableEnded) return;
+            busy = true;
+            try {
+              const snap = await provider.captureFrame(sessionId);
+              if (snap.ok && !closed && !res.writableEnded) {
+                res.write(`data: ${JSON.stringify({ type: 'browser_frame', frame: snap.value })}\n\n`);
+              }
+            } finally {
+              busy = false;
+            }
+          };
+
+          const unsub = provider.subscribe((ev) => {
+            if (closed || res.writableEnded) return;
+            if (ev.type === 'browser_frame' && ev.frame.sessionId === sessionId) {
+              res.write(`data: ${JSON.stringify(ev)}\n\n`);
+            } else if (ev.type === 'browser_session' && ev.session.id === sessionId) {
+              res.write(`data: ${JSON.stringify(ev)}\n\n`);
+            } else if (ev.type === 'browser_download') {
+              res.write(`data: ${JSON.stringify(ev)}\n\n`);
+            }
+          });
+
+          void pushFrame();
+          const frameTimer = setInterval(() => {
+            void pushFrame();
+          }, 420);
+          frameTimer.unref();
+
+          req.on('close', () => {
+            closed = true;
+            clearInterval(frameTimer);
+            unsub();
+          });
+          return;
+        }
+      }
+
+      // Stage 4 (v2) — OS Storage Explorer (/api/storage/*)
+      if (method === 'GET' && pathname === '/api/storage/list' && this.osStorageProvider) {
+        const relPath = urlObj.searchParams.get('path') ?? '';
+        const listed = await this.osStorageProvider.listDirectory(relPath);
+        if (!listed.ok) {
+          sendJson(res, 400, { ok: false, error: listed.error.message });
+          return;
+        }
+        sendJson(res, 200, { ok: true, ...listed.value });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/storage/mkdir' && this.osStorageProvider) {
+        const body = await readJsonBody<{ path?: string; name?: string }>(req);
+        const created = await this.osStorageProvider.createFolder(body.path ?? '', body.name ?? '');
+        if (!created.ok) {
+          sendJson(res, 400, { ok: false, error: created.error.message });
+          return;
+        }
+        sendJson(res, 201, { ok: true, entry: created.value });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/storage/rename' && this.osStorageProvider) {
+        const body = await readJsonBody<{ path?: string; newName?: string }>(req);
+        const renamed = await this.osStorageProvider.renameItem(body.path ?? '', body.newName ?? '');
+        if (!renamed.ok) {
+          sendJson(res, 400, { ok: false, error: renamed.error.message });
+          return;
+        }
+        sendJson(res, 200, { ok: true, entry: renamed.value });
+        return;
+      }
+
+      if (method === 'DELETE' && pathname === '/api/storage/item' && this.osStorageProvider) {
+        const relPath = urlObj.searchParams.get('path') ?? '';
+        const deleted = await this.osStorageProvider.deleteItem(relPath);
+        if (!deleted.ok) {
+          sendJson(res, 400, { ok: false, error: deleted.error.message });
+          return;
+        }
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/storage/file' && this.osStorageProvider) {
+        const relPath = urlObj.searchParams.get('path') ?? '';
+        const loaded = await this.osStorageProvider.readFile(relPath);
+        if (!loaded.ok) {
+          sendJson(res, 404, { ok: false, error: loaded.error.message });
+          return;
+        }
+        const inline = urlObj.searchParams.get('inline') === '1';
+        const safeName = loaded.value.entry.name.replace(/["\\\r\n]/g, '_');
+        res.writeHead(200, {
+          'Content-Type': loaded.value.entry.mimeType,
+          'Content-Length': String(loaded.value.data.length),
+          'Content-Disposition': inline
+            ? `inline; filename="${safeName}"`
+            : `attachment; filename="${safeName}"; filename*=UTF-8''${encodeURIComponent(loaded.value.entry.name)}`,
+          'Cache-Control': 'no-store',
+        });
+        res.end(loaded.value.data);
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/storage/file' && this.osStorageProvider) {
+        const contentType = String(req.headers['content-type'] ?? '').toLowerCase();
+        let relPath = '';
+        let data: Buffer;
+        if (contentType.includes('application/json')) {
+          const body = await readJsonBody<{ path?: string; content?: string; encoding?: 'utf8' | 'base64' }>(req);
+          relPath = body.path ?? '';
+          const encoding = body.encoding === 'base64' ? 'base64' : 'utf8';
+          data = Buffer.from(body.content ?? '', encoding);
+        } else {
+          data = await readRawBody(req, MAX_OS_STORAGE_FILE_BYTES);
+          const rawHeader = req.headers['x-storage-path'];
+          const headerVal = typeof rawHeader === 'string' ? rawHeader : Array.isArray(rawHeader) ? rawHeader[0] ?? '' : '';
+          try {
+            relPath = decodeURIComponent(headerVal) || urlObj.searchParams.get('path') || '';
+          } catch {
+            relPath = headerVal || urlObj.searchParams.get('path') || '';
+          }
+        }
+        const written = await this.osStorageProvider.writeFile(relPath, data);
+        if (!written.ok) {
+          sendJson(res, 400, { ok: false, error: written.error.message });
+          return;
+        }
+        sendJson(res, 201, { ok: true, entry: written.value });
+        return;
+      }
+
+      // Stage 4 (v2) — CyberOffice (.docx & .pdf import/export)
+      if (method === 'POST' && pathname === '/api/office/export/docx') {
+        const body = await readJsonBody<{
+          title?: string;
+          content?: string;
+          paragraphs?: string[];
+          savePath?: string;
+        }>(req);
+        const title = (body.title ?? 'Documento CyberOffice').trim().slice(0, 120);
+        const paragraphs = Array.isArray(body.paragraphs)
+          ? body.paragraphs.map(String)
+          : String(body.content ?? '').split(/\r?\n/);
+        const docxBuf = buildDocxBuffer({ title, paragraphs });
+
+        if (body.savePath && this.osStorageProvider) {
+          const saved = await this.osStorageProvider.writeFile(body.savePath, docxBuf);
+          if (!saved.ok) {
+            sendJson(res, 400, { ok: false, error: saved.error.message });
+            return;
+          }
+          sendJson(res, 201, { ok: true, entry: saved.value, sizeBytes: docxBuf.length });
+          return;
+        }
+
+        const safeFile = `${title.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 48) || 'documento'}.docx`;
+        res.writeHead(200, {
+          'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'Content-Length': String(docxBuf.length),
+          'Content-Disposition': `attachment; filename="${safeFile}"`,
+          'Cache-Control': 'no-store',
+        });
+        res.end(docxBuf);
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/office/import/docx') {
+        const contentType = String(req.headers['content-type'] ?? '').toLowerCase();
+        let buf: Buffer;
+        if (contentType.includes('application/json')) {
+          const body = await readJsonBody<{ dataB64?: string; storagePath?: string }>(req);
+          if (body.storagePath && this.osStorageProvider) {
+            const loaded = await this.osStorageProvider.readFile(body.storagePath);
+            if (!loaded.ok) {
+              sendJson(res, 404, { ok: false, error: loaded.error.message });
+              return;
+            }
+            buf = loaded.value.data;
+          } else {
+            buf = Buffer.from(body.dataB64 ?? '', 'base64');
+          }
+        } else {
+          buf = await readRawBody(req, MAX_OS_STORAGE_FILE_BYTES);
+        }
+        const parsed = parseDocxBuffer(buf);
+        if (!parsed.ok) {
+          sendJson(res, 400, { ok: false, error: parsed.error.message });
+          return;
+        }
+        sendJson(res, 200, { ok: true, ...parsed.value });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/office/export/pdf') {
+        const body = await readJsonBody<{
+          title?: string;
+          content?: string;
+          lines?: string[];
+          savePath?: string;
+        }>(req);
+        const title = (body.title ?? 'Documento CyberOffice').trim().slice(0, 120);
+        const lines = Array.isArray(body.lines)
+          ? body.lines.map(String)
+          : String(body.content ?? '').split(/\r?\n/);
+        const pdfBuf = buildPdfBuffer({ title, lines });
+
+        if (body.savePath && this.osStorageProvider) {
+          const saved = await this.osStorageProvider.writeFile(body.savePath, pdfBuf);
+          if (!saved.ok) {
+            sendJson(res, 400, { ok: false, error: saved.error.message });
+            return;
+          }
+          sendJson(res, 201, { ok: true, entry: saved.value, sizeBytes: pdfBuf.length });
+          return;
+        }
+
+        const safeFile = `${title.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 48) || 'documento'}.pdf`;
+        res.writeHead(200, {
+          'Content-Type': 'application/pdf',
+          'Content-Length': String(pdfBuf.length),
+          'Content-Disposition': `attachment; filename="${safeFile}"`,
+          'Cache-Control': 'no-store',
+        });
+        res.end(pdfBuf);
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/office/import/pdf') {
+        const contentType = String(req.headers['content-type'] ?? '').toLowerCase();
+        let buf: Buffer;
+        if (contentType.includes('application/json')) {
+          const body = await readJsonBody<{ dataB64?: string; storagePath?: string }>(req);
+          if (body.storagePath && this.osStorageProvider) {
+            const loaded = await this.osStorageProvider.readFile(body.storagePath);
+            if (!loaded.ok) {
+              sendJson(res, 404, { ok: false, error: loaded.error.message });
+              return;
+            }
+            buf = loaded.value.data;
+          } else {
+            buf = Buffer.from(body.dataB64 ?? '', 'base64');
+          }
+        } else {
+          buf = await readRawBody(req, MAX_OS_STORAGE_FILE_BYTES);
+        }
+        const extracted = extractTextFromPdfBuffer(buf);
+        if (!extracted.ok) {
+          sendJson(res, 400, { ok: false, error: extracted.error.message });
+          return;
+        }
+        sendJson(res, 200, { ok: true, ...extracted.value });
+        return;
+      }
+
+      // Stage 5 (v2) — Native Multiplayer/Co-op Arcade Games (/api/arcade/*)
+      if (method === 'GET' && pathname === '/api/arcade/catalog' && this.arcadeGamesService) {
+        sendJson(res, 200, { ok: true, games: this.arcadeGamesService.listCatalog() });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/arcade/state' && this.arcadeGamesService) {
+        sendJson(res, 200, { ok: true, state: this.arcadeGamesService.getState() });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/arcade/select' && this.arcadeGamesService) {
+        const body = await readJsonBody<unknown>(req);
+        const parsed = parseArcadeSelectRequest(body);
+        if (!parsed.ok) {
+          sendJson(res, 400, { ok: false, error: parsed.error.message });
+          return;
+        }
+        const selected = this.arcadeGamesService.selectGame(parsed.value);
+        if (!selected.ok) {
+          sendJson(res, 400, { ok: false, error: selected.error.message });
+          return;
+        }
+        sendJson(res, 200, { ok: true, state: selected.value });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/arcade/control' && this.arcadeGamesService) {
+        const body = await readJsonBody<unknown>(req);
+        const parsed = parseArcadeControlRequest(body);
+        if (!parsed.ok) {
+          sendJson(res, 400, { ok: false, error: parsed.error.message });
+          return;
+        }
+        const ctrl = this.arcadeGamesService.handleControl(parsed.value);
+        if (!ctrl.ok) {
+          sendJson(res, 400, { ok: false, error: ctrl.error.message });
+          return;
+        }
+        sendJson(res, 200, { ok: true, state: ctrl.value });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/arcade/input' && this.arcadeGamesService) {
+        const body = await readJsonBody<unknown>(req);
+        const parsed = parseArcadeInputRequest(body);
+        if (!parsed.ok) {
+          sendJson(res, 400, { ok: false, error: parsed.error.message });
+          return;
+        }
+        this.arcadeGamesService.submitInput(parsed.value);
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/arcade/stream' && this.arcadeGamesService) {
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+        });
+        res.write(
+          `data: ${JSON.stringify({ type: 'arcade_state', state: this.arcadeGamesService.getState() })}\n\n`,
+        );
+        this.arcadeSseClients.add(res);
+        req.on('close', () => {
+          this.arcadeSseClients.delete(res);
+        });
+        return;
       }
 
       // Static frontend assets (public/)

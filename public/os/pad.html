@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b08" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Cyberdeck // Controle Universal</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/os/pad.css" />
+</head>
+<body data-layout="bomberman">
+  <div class="upad-shell" id="pad-shell" data-layout="bomberman">
+    <!-- Tela de Conexão Rápida -->
+    <section class="upad-connect" id="pad-connect-screen" aria-label="Conectar Controle Universal">
+      <div class="upad-connect__card">
+        <div class="upad-kicker">ヒロ // CYBERDECK UNIVERSAL PAD</div>
+        <h1 class="upad-title">CONTROLE <span>LAN</span></h1>
+        <p class="upad-subtitle">
+          Layout horizontal adaptável por jogo/emulador. Ao conectar, ativa Tela Cheia e orientação paisagem automaticamente.
+        </p>
+
+        <form id="pad-join-form" class="upad-form" autocomplete="off">
+          <label class="upad-label" for="pad-nick-input">SEU APELIDO</label>
+          <input
+            type="text"
+            id="pad-nick-input"
+            class="upad-input"
+            maxlength="16"
+            placeholder="Ex: Player2"
+            required
+          />
+          <label class="upad-label" for="pad-slot-select" id="pad-slot-label">JOGADOR (ARCADE / EMULADOR)</label>
+          <select id="pad-slot-select" class="upad-input">
+            <option value="0">Jogador 1 (P1)</option>
+            <option value="1" selected>Jogador 2 (P2)</option>
+            <option value="2">Jogador 3 (P3)</option>
+            <option value="3">Jogador 4 (P4)</option>
+          </select>
+          <button type="submit" class="upad-btn-primary" id="pad-btn-connect">
+            ▶ CONECTAR EM TELA CHEIA
+          </button>
+        </form>
+
+        <div class="upad-lobby-preview" id="pad-lobby-preview">
+          Sincronizando com o Cyberdeck OS...
+        </div>
+        <div class="upad-error is-hidden" id="pad-connect-error" role="alert"></div>
+      </div>
+    </section>
+
+    <!-- Controle Horizontal Universal Ativo -->
+    <main class="upad-deck is-hidden" id="pad-gamepad-screen" aria-label="Controle horizontal multi-touch">
+      <!-- Mini-HUD discreto no topo -->
+      <header class="upad-minihud">
+        <div class="upad-minihud__left">
+          <span class="upad-slot-badge" id="pad-slot-dot">P1</span>
+          <span class="upad-nick" id="pad-player-nick">Jogador</span>
+          <span class="upad-game-tag" id="pad-game-tag">CYBERBOMB</span>
+        </div>
+
+        <div class="upad-minihud__center">
+          <span class="upad-status-pill" id="pad-status-pill">LOBBY</span>
+          <span class="upad-stat" title="Bombas">💣<b id="pad-stat-bombs">1</b></span>
+          <span class="upad-stat" title="Alcance">🔥<b id="pad-stat-range">2</b></span>
+          <span class="upad-stat is-hidden" id="pad-stat-kick" title="Chute de Bomba ativo">👟</span>
+          <span class="upad-stat" title="Placar">🏆<b id="pad-stat-wins">0</b></span>
+        </div>
+
+        <div class="upad-minihud__right">
+          <button type="button" class="upad-hud-btn" id="pad-btn-fs" title="Alternar Tela Cheia / Paisagem">⛶</button>
+          <button type="button" class="upad-hud-btn upad-hud-btn--danger" id="pad-btn-leave" title="Desconectar">✕</button>
+        </div>
+      </header>
+
+      <!-- Aviso sutil caso esteja em modo retrato -->
+      <div class="upad-rotate-hint" id="pad-rotate-hint">
+        ↻ Gire o celular na horizontal para melhor ergonomia (ou toque em ⛶)
+      </div>
+
+      <!-- Botões de ombro L / R (visíveis apenas em arcade_full) -->
+      <div class="upad-shoulders">
+        <button type="button" class="upad-shoulder-btn" data-pad-btn="L" aria-label="Botão L">L</button>
+        <button type="button" class="upad-shoulder-btn" data-pad-btn="R" aria-label="Botão R">R</button>
+      </div>
+
+      <!-- Corpo Horizontal do Gamepad -->
+      <section class="upad-body">
+        <!-- Esquerda: D-Pad Clássico em Cruz (+) -->
+        <div class="upad-left-zone">
+          <div class="upad-cross" id="pad-dpad" role="application" aria-label="D-Pad clássico em cruz">
+            <div class="upad-cross__arm upad-cross__arm--up" data-dir="up"><span>▲</span></div>
+            <div class="upad-cross__arm upad-cross__arm--right" data-dir="right"><span>▶</span></div>
+            <div class="upad-cross__arm upad-cross__arm--down" data-dir="down"><span>▼</span></div>
+            <div class="upad-cross__arm upad-cross__arm--left" data-dir="left"><span>◀</span></div>
+            <div class="upad-cross__center" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <!-- Centro: Botões de sistema SELECT / START + aviso rápido -->
+        <div class="upad-center-zone">
+          <div class="upad-center-msg" id="pad-banner-text">PRONTO</div>
+          <div class="upad-sys-btns">
+            <button type="button" class="upad-pill-btn upad-btn-select" data-pad-btn="SELECT" id="pad-btn-select">
+              SELECT
+            </button>
+            <button type="button" class="upad-pill-btn upad-btn-start" data-pad-btn="START" id="pad-btn-start">
+              START
+            </button>
+          </div>
+        </div>
+
+        <!-- Direita: Botões de ação adaptáveis por jogo/emulador -->
+        <div class="upad-right-zone">
+          <!-- Modo Bomberman: apenas botão neon BOMBA (A) -->
+          <button
+            type="button"
+            class="upad-bomb-btn"
+            id="pad-bomb-btn"
+            data-pad-btn="A"
+            aria-label="Plantar Bomba (A)"
+          >
+            <span class="upad-bomb-btn__icon">💣</span>
+            <span class="upad-bomb-btn__label" id="pad-bomb-label">BOMBA</span>
+            <span class="upad-bomb-btn__sub">A</span>
+          </button>
+
+          <!-- Modo Emulador / Arcade: diamante clássico X / Y / B / A -->
+          <div class="upad-diamond" id="pad-diamond" aria-label="Botões de ação A B X Y">
+            <button type="button" class="upad-face-btn upad-face-btn--x" data-pad-btn="X">X</button>
+            <button type="button" class="upad-face-btn upad-face-btn--y" data-pad-btn="Y">Y</button>
+            <button type="button" class="upad-face-btn upad-face-btn--a" data-pad-btn="A">A</button>
+            <button type="button" class="upad-face-btn upad-face-btn--b" data-pad-btn="B">B</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/os/pad.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,315 @@
+/* ==========================================================================
+   Cyberdeck OS // Native Utilities Suite (Lightweight & Mobile-Adaptable)
+   ========================================================================== */
+
+.ut-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg-panel, #0a0f0c);
+  color: var(--text, #e8f3ea);
+  font-family: 'JetBrains Mono', monospace;
+  overflow: hidden;
+}
+
+.ut-nav {
+  display: flex;
+  gap: 5px;
+  padding: 7px 10px;
+  background: rgba(5, 9, 7, 0.94);
+  border-bottom: 1px solid rgba(84, 217, 48, 0.25);
+  overflow-x: auto;
+}
+
+.ut-tab {
+  padding: 6px 10px;
+  background: #0f1813;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #9bb3a3;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ut-tab.is-active {
+  border-color: #05aff2;
+  color: #05aff2;
+  background: rgba(5, 175, 242, 0.14);
+}
+
+.ut-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ut-pane.is-hidden {
+  display: none !important;
+}
+
+.ut-card {
+  border: 1px solid rgba(84, 217, 48, 0.25);
+  background: rgba(8, 14, 10, 0.86);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ut-input,
+.ut-select {
+  padding: 7px 9px;
+  background: #060a08;
+  border: 1px solid rgba(84, 217, 48, 0.35);
+  color: #edf7ee;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.ut-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Calculator */
+.ut-subtabs {
+  display: flex;
+  gap: 6px;
+}
+
+.ut-calc-screen {
+  padding: 12px;
+  background: #040806;
+  border: 1px solid rgba(84, 217, 48, 0.4);
+  text-align: right;
+}
+
+.ut-calc-expr {
+  font-size: 12px;
+  color: #8ea696;
+  min-height: 18px;
+}
+
+.ut-calc-res {
+  font-size: 24px;
+  font-weight: 800;
+  color: #54d930;
+  word-break: break-all;
+}
+
+.ut-calc-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ut-calc-key {
+  padding: 10px 6px;
+  background: #101b14;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #eaf5eb;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ut-calc-key:hover {
+  border-color: #54d930;
+  color: #54d930;
+}
+
+.ut-calc-key--eq {
+  background: #54d930;
+  color: #050a06;
+  border-color: #8aff6b;
+}
+
+.ut-plot-canvas {
+  width: 100%;
+  max-width: 680px;
+  height: 260px;
+  background: #040806;
+  border: 1px solid rgba(5, 175, 242, 0.4);
+}
+
+/* Calendar */
+.ut-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.ut-cal-cell {
+  min-height: 44px;
+  padding: 4px;
+  background: #0a120d;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #dcebe0;
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.ut-cal-cell.is-selected {
+  border-color: #54d930;
+  background: rgba(84, 217, 48, 0.14);
+}
+
+.ut-cal-cell.has-events::after {
+  content: '•';
+  color: #05aff2;
+  font-size: 16px;
+  line-height: 0.7;
+}
+
+/* Pomodoro */
+.ut-pomo-time {
+  font-size: 48px;
+  font-weight: 900;
+  text-align: center;
+  color: #54d930;
+  letter-spacing: 0.08em;
+}
+
+.ut-pomo-bar {
+  height: 8px;
+  background: #0c1610;
+  border: 1px solid rgba(84, 217, 48, 0.3);
+  overflow: hidden;
+}
+
+.ut-pomo-bar > div {
+  height: 100%;
+  background: linear-gradient(90deg, #54d930, #05aff2);
+  width: 100%;
+  transition: width 0.3s linear;
+}
+
+/* Kanban */
+.ut-kanban {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ut-kb-col {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #070d09;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 240px;
+}
+
+.ut-kb-col h4 {
+  margin: 0;
+  font-size: 11px;
+  color: #54d930;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.ut-kb-card {
+  padding: 8px;
+  background: #0f1913;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-left: 3px solid #05aff2;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11px;
+}
+
+/* Image / Sprite Viewer */
+.ut-img-stage {
+  position: relative;
+  min-height: 280px;
+  flex: 1 1 auto;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(84, 217, 48, 0.3);
+  background-image:
+    linear-gradient(45deg, #0d1611 25%, transparent 25%),
+    linear-gradient(-45deg, #0d1611 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #0d1611 75%),
+    linear-gradient(-45deg, transparent 75%, #0d1611 75%);
+  background-size: 18px 18px;
+  background-position: 0 0, 0 9px, 9px -9px, -9px 0;
+  background-color: #060a08;
+}
+
+.ut-img-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.ut-img-wrap img {
+  display: block;
+  transform-origin: center center;
+}
+
+.ut-img-wrap.is-pixelated img {
+  image-rendering: pixelated;
+}
+
+.ut-sprite-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(84, 217, 48, 0.38) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(84, 217, 48, 0.38) 1px, transparent 1px);
+}
+
+/* World Clock */
+.ut-clock-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 10px;
+}
+
+.ut-clock-card {
+  padding: 10px 12px;
+  background: #08100b;
+  border: 1px solid rgba(5, 175, 242, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ut-clock-card strong {
+  font-size: 20px;
+  color: #54d930;
+}
+
+.ut-clock-card span {
+  font-size: 11px;
+  color: #05aff2;
+}
+
+.ut-clock-card small {
+  font-size: 10px;
+  color: #8ea696;
+}
+
+@media (max-width: 768px) {
+  .ut-kanban {
+    grid-template-columns: 1fr;
+  }
+}

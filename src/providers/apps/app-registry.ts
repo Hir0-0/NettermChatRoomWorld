@@ -32,6 +32,7 @@ export interface CyberdeckAppEntry {
   readonly defaultWidth: number;
   readonly defaultHeight: number;
   readonly builtin: boolean;
+  readonly hiddenFromDesktop?: boolean;
 }
 
 export interface InstallAppRequest {
@@ -271,6 +272,7 @@ export class AppRegistryProvider {
               ? item.defaultHeight
               : 620,
           builtin: typeof item.builtin === 'boolean' ? item.builtin : builtinDefault,
+          hiddenFromDesktop: item.hiddenFromDesktop === true ? true : undefined,
         }))
         .filter((entry) => entry.id.length > 0);
     } catch {

@@ -7,8 +7,17 @@ import { PeerNodeService, type PeerNodeConfig } from '../application/peer-node-s
 import { RoomServerService, type RoomServerConfig } from '../application/room-server-service.js';
 import { UiSessionController } from '../application/ui-session-controller.js';
 import { BombermanService } from '../application/bomberman-service.js';
+import { PadHubService } from '../application/pad-hub-service.js';
+import { ArcadeGamesService } from '../application/arcade/arcade-games-service.js';
 import type { LocalIdentityKeys } from '../domain/types.js';
-import type { BombermanServicePort, TerminalOutputPort } from '../ports/index.js';
+import type {
+  ArcadeGamesServicePort,
+  BombermanServicePort,
+  EmulatorSaveStatePort,
+  PadHubServicePort,
+  RemoteBrowserPort,
+  TerminalOutputPort,
+} from '../ports/index.js';
 import { JimpAsciiConverter } from '../providers/ascii/jimp-ascii-converter.js';
 import { CifraChainCryptoProvider } from '../providers/crypto/cifrachain-crypto.js';
 import {
@@ -17,9 +26,12 @@ import {
   loadIdentityKeys,
   saveIdentityKeys,
 } from '../providers/storage/local-storage.js';
+import { OsStorageProvider } from '../providers/storage/os-storage-provider.js';
 import { AppRegistryProvider } from '../providers/apps/app-registry.js';
+import { CdpChromiumBrowserProvider } from '../providers/browser/cdp-chromium-provider.js';
 import { CifraChainSandboxProvider } from '../providers/crypto/cifrachain-sandbox.js';
 import { DeadDropStore } from '../providers/deaddrop/dead-drop-store.js';
+import { LocalEmulatorSaveStateStore } from '../providers/emulators/save-state-store.js';
 import { GitHubSessionProvider } from '../providers/github/github-session-provider.js';
 import { RssFeedProvider } from '../providers/rss/rss-feed-provider.js';
 import { TelemetryProvider } from '../providers/telemetry/telemetry-provider.js';
@@ -109,6 +121,15 @@ export async function createWebUiRuntime(options: {
   telemetryProvider?: TelemetryProvider;
   sandboxProvider?: CifraChainSandboxProvider;
   bombermanService?: BombermanServicePort;
+  padHubService?: PadHubServicePort;
+  emulatorSavesDir?: string;
+  emulatorSaveStore?: EmulatorSaveStatePort;
+  browserDownloadsDir?: string;
+  browserBookmarksPath?: string;
+  browserProvider?: RemoteBrowserPort;
+  osStorageDir?: string;
+  osStorageProvider?: OsStorageProvider;
+  arcadeGamesService?: ArcadeGamesServicePort;
   publicDir?: string;
 }): Promise<{
   readonly server: HttpUiServer;
@@ -121,6 +142,11 @@ export async function createWebUiRuntime(options: {
   readonly telemetryProvider: TelemetryProvider;
   readonly sandboxProvider: CifraChainSandboxProvider;
   readonly bombermanService: BombermanServicePort;
+  readonly padHubService: PadHubServicePort;
+  readonly emulatorSaveStore: EmulatorSaveStatePort;
+  readonly browserProvider: RemoteBrowserPort;
+  readonly osStorageProvider: OsStorageProvider;
+  readonly arcadeGamesService: ArcadeGamesServicePort;
 }> {
   const crypto = new CifraChainCryptoProvider();
   const asciiConverter = new JimpAsciiConverter();
@@ -158,6 +184,26 @@ export async function createWebUiRuntime(options: {
   const telemetryProvider = options.telemetryProvider ?? new TelemetryProvider();
   const sandboxProvider = options.sandboxProvider ?? new CifraChainSandboxProvider(crypto);
   const bombermanService = options.bombermanService ?? new BombermanService();
+  const padHubService = options.padHubService ?? new PadHubService();
+  const emulatorSaveStore =
+    options.emulatorSaveStore ??
+    new LocalEmulatorSaveStateStore(
+      options.emulatorSavesDir ?? path.join(process.cwd(), '.netterm-chat', 'emulator-saves'),
+    );
+  const resolvedOsStorageDir =
+    options.osStorageDir ?? path.join(process.cwd(), '.netterm-chat', 'os-storage');
+  const osStorageProvider =
+    options.osStorageProvider ?? new OsStorageProvider(resolvedOsStorageDir);
+  const browserProvider =
+    options.browserProvider ??
+    new CdpChromiumBrowserProvider({
+      downloadsDir: options.browserDownloadsDir ?? path.join(resolvedOsStorageDir, 'Downloads'),
+      bookmarksPath:
+        options.browserBookmarksPath ??
+        path.join(process.cwd(), '.netterm-chat', 'browser-bookmarks.json'),
+    });
+  const arcadeGamesService =
+    options.arcadeGamesService ?? new ArcadeGamesService({ padHubService });
 
   const server = new HttpUiServer({
     controller,
@@ -169,6 +215,11 @@ export async function createWebUiRuntime(options: {
     telemetryProvider,
     sandboxProvider,
     bombermanService,
+    padHubService,
+    emulatorSaveStore,
+    browserProvider,
+    osStorageProvider,
+    arcadeGamesService,
     publicDir: resolvedPublicDir,
     host: options.uiHost ?? '0.0.0.0',
     port: options.uiPort ?? 3000,
@@ -185,5 +236,10 @@ export async function createWebUiRuntime(options: {
     telemetryProvider,
     sandboxProvider,
     bombermanService,
+    padHubService,
+    emulatorSaveStore,
+    browserProvider,
+    osStorageProvider,
+    arcadeGamesService,
   };
 }

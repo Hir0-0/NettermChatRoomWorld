@@ -143,6 +143,71 @@
     "builtin": true
   },
   {
+    "id": "arcade-hub",
+    "name": "Arcade // Game Hub & Emuladores",
+    "shortName": "Arcade Hub",
+    "icon": "🕹️",
+    "kind": "native",
+    "category": "Arcade",
+    "accent": "#F25430",
+    "description": "Hub unificado de jogos nativos LAN (CyberBomb v2 + expansão Etapa 5) e Emuladores WebAssembly (GBA, SNES, Arcade) com Save States no servidor e Controle /pad.",
+    "defaultWidth": 1040,
+    "defaultHeight": 700,
+    "builtin": true
+  },
+  {
+    "id": "cyberbrowser",
+    "name": "CyberBrowser // Navegador Privado",
+    "shortName": "Browser",
+    "icon": "🌐",
+    "kind": "native",
+    "category": "Web / VPN",
+    "accent": "#05AFF2",
+    "description": "Navegador real Chromium headless remoto (até 5 sessões em RAM) com VPN/Proxy (WARP, Tor, SOCKS5), bloqueador de rastreadores, Nova Identidade e downloads internos.",
+    "defaultWidth": 1080,
+    "defaultHeight": 700,
+    "builtin": true
+  },
+  {
+    "id": "explorer",
+    "name": "Explorer // Arquivos do OS",
+    "shortName": "Explorer",
+    "icon": "📁",
+    "kind": "native",
+    "category": "Arquivos",
+    "accent": "#F2A03D",
+    "description": "Gerenciador de arquivos estilo Windows Explorer conectado ao storage local do OS (Documentos, Planilhas, Slides, Downloads do CyberBrowser e Imagens).",
+    "defaultWidth": 900,
+    "defaultHeight": 600,
+    "builtin": true
+  },
+  {
+    "id": "cyberoffice",
+    "name": "CyberOffice // Docs · Planilhas · Slides · PDF",
+    "shortName": "Office",
+    "icon": "📑",
+    "kind": "native",
+    "category": "Office",
+    "accent": "#54D930",
+    "description": "Pacote Office interno (Documentos, Planilhas com fórmulas, Slides e Leitor de PDF) com importação e exportação real de .docx e .pdf.",
+    "defaultWidth": 1020,
+    "defaultHeight": 680,
+    "builtin": true
+  },
+  {
+    "id": "utilities",
+    "name": "Utilitários // CyberTools",
+    "shortName": "Utilitários",
+    "icon": "🧰",
+    "kind": "native",
+    "category": "Tools",
+    "accent": "#05AFF2",
+    "description": "Calculadora Científica/Programador/Plotador, Calendário/Agenda, Pomodoro, Conversor Unidades/Cores, Kanban, Visualizador de Imagens/Sprites e Relógio Mundial.",
+    "defaultWidth": 900,
+    "defaultHeight": 620,
+    "builtin": true
+  },
+  {
     "id": "cyberbomb",
     "name": "CyberBomb // Arena LAN",
     "shortName": "CyberBomb",
@@ -153,7 +218,8 @@
     "description": "Bomberman multiplayer local para 1–4 jogadores (teclado PC + celulares via QR Code) com Bots CPU inteligentes, power-ups e áudio sintético.",
     "defaultWidth": 960,
     "defaultHeight": 660,
-    "builtin": true
+    "builtin": true,
+    "hiddenFromDesktop": true
   },
   {
     "id": "cifrachain",

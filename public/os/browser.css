@@ -1,0 +1,316 @@
+/* ==========================================================================
+   Cyberdeck OS // CyberBrowser (Remote Headless Chromium + VPN/Proxy) Styles
+   ========================================================================== */
+
+.cbr-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg-panel, #090e0b);
+  color: var(--text, #e8f4ea);
+  font-family: 'JetBrains Mono', monospace;
+  overflow: hidden;
+}
+
+.cbr-tabstrip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px 0;
+  background: rgba(4, 8, 6, 0.96);
+  border-bottom: 1px solid rgba(84, 217, 48, 0.28);
+  overflow-x: auto;
+}
+
+.cbr-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  max-width: 210px;
+  background: rgba(14, 22, 17, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-bottom: none;
+  color: var(--text-muted, #94a89a);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.cbr-tab.is-active {
+  background: #0f1913;
+  border-color: #54d930;
+  color: #54d930;
+}
+
+.cbr-tab__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cbr-tab__close {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.cbr-tab-new {
+  margin-left: 4px;
+  margin-bottom: 4px;
+  padding: 4px 9px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(84, 217, 48, 0.12);
+  border: 1px solid rgba(84, 217, 48, 0.45);
+  color: #54d930;
+  cursor: pointer;
+}
+
+.cbr-tab-new:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.cbr-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  background: #0e1712;
+  border-bottom: 1px solid rgba(84, 217, 48, 0.2);
+  flex-wrap: wrap;
+}
+
+.cbr-nav-btn {
+  padding: 5px 8px;
+  background: #09100c;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #e4f2e6;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cbr-nav-btn:hover:not(:disabled) {
+  border-color: #54d930;
+  color: #54d930;
+}
+
+.cbr-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.cbr-url-form {
+  flex: 1 1 260px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cbr-url-input {
+  flex: 1 1 auto;
+  min-width: 140px;
+  padding: 6px 10px;
+  background: #060b08;
+  border: 1px solid rgba(5, 175, 242, 0.45);
+  color: #edf6ee;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.cbr-url-input:focus {
+  outline: none;
+  border-color: #54d930;
+}
+
+.cbr-pill-btn {
+  padding: 5px 8px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  border: 1px solid rgba(84, 217, 48, 0.45);
+  background: rgba(84, 217, 48, 0.12);
+  color: #54d930;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cbr-pill-btn.is-warn {
+  border-color: rgba(242, 160, 61, 0.55);
+  background: rgba(242, 160, 61, 0.12);
+  color: #f2a03d;
+}
+
+.cbr-pill-btn.is-cyan {
+  border-color: rgba(5, 175, 242, 0.5);
+  background: rgba(5, 175, 242, 0.12);
+  color: #05aff2;
+}
+
+.cbr-pill-btn.is-danger {
+  border-color: rgba(242, 84, 48, 0.55);
+  background: rgba(242, 84, 48, 0.14);
+  color: #ff9a85;
+}
+
+/* Internal OS Bookmarks bar */
+.cbr-bookmarks {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: rgba(6, 11, 8, 0.9);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  overflow-x: auto;
+  font-size: 11px;
+}
+
+.cbr-bm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #cde3d2;
+  white-space: nowrap;
+}
+
+.cbr-bm-chip button {
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.cbr-bm-chip button:hover {
+  color: #54d930;
+}
+
+/* Collapsible Drawer (VPN/Proxy or Internal Downloads) */
+.cbr-drawer {
+  padding: 10px 12px;
+  background: #0c1410;
+  border-bottom: 1px solid rgba(5, 175, 242, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.cbr-drawer.is-hidden {
+  display: none !important;
+}
+
+.cbr-drawer__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cbr-dl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.cbr-dl-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  background: rgba(5, 9, 7, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* Remote Viewport Canvas Stage */
+.cbr-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 260px;
+  background: #040705;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  outline: none;
+}
+
+.cbr-stage:focus {
+  box-shadow: inset 0 0 0 2px rgba(84, 217, 48, 0.4);
+}
+
+.cbr-frame-img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  display: block;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.cbr-empty {
+  text-align: center;
+  max-width: 440px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.cbr-empty h3 {
+  margin: 0;
+  color: #54d930;
+  font-size: 16px;
+}
+
+.cbr-empty p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted, #94a89a);
+}
+
+.cbr-statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 10px;
+  background: #050907;
+  border-top: 1px solid rgba(84, 217, 48, 0.2);
+  font-size: 10px;
+  color: var(--text-muted, #8ea696);
+  flex-wrap: wrap;
+}
+
+.cbr-mobile-notice {
+  display: none;
+  padding: 8px 12px;
+  background: rgba(242, 160, 61, 0.14);
+  border-bottom: 1px solid rgba(242, 160, 61, 0.4);
+  color: #f2a03d;
+  font-size: 11px;
+}
+
+@media (max-width: 768px) {
+  .cbr-mobile-notice {
+    display: block;
+  }
+}
