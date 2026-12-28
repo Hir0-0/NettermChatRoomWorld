@@ -9,7 +9,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { domainError, err, ok, type DomainError, type Result } from '../../domain/result.js';
 
-export const MAX_OS_STORAGE_FILE_BYTES = 25 * 1024 * 1024; // 25 MiB
+export const MAX_OS_STORAGE_FILE_BYTES = 64 * 1024 * 1024; // 64 MiB (supports raw binary ROMs, ZIPs & downloads)
 
 export interface OsStorageEntry {
   readonly name: string;
@@ -43,6 +43,14 @@ const EXT_MIME: Record<string, string> = {
   '.gif': 'image/gif',
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
+  '.zip': 'application/octet-stream',
+  '.7z': 'application/octet-stream',
+  '.gba': 'application/octet-stream',
+  '.gb': 'application/octet-stream',
+  '.gbc': 'application/octet-stream',
+  '.smc': 'application/octet-stream',
+  '.sfc': 'application/octet-stream',
+  '.fig': 'application/octet-stream',
 };
 
 export function inferStorageMime(fileName: string): string {
@@ -105,7 +113,7 @@ export class OsStorageProvider {
       const dirents = await fs.readdir(resolved.value.absPath, { withFileTypes: true });
       const entries: OsStorageEntry[] = [];
       for (const d of dirents) {
-        if (d.name.endsWith('.crdownload')) continue;
+        if (d.name.endsWith('.crdownload') || d.name.endsWith('.tmp')) continue;
         const full = path.join(resolved.value.absPath, d.name);
         try {
           const stat = await fs.stat(full);
@@ -221,7 +229,7 @@ export class OsStorageProvider {
   async writeFile(relPath: string, data: Buffer): Promise<Result<OsStorageEntry, DomainError>> {
     await this.ensureInitialized();
     if (data.length > MAX_OS_STORAGE_FILE_BYTES) {
-      return err(domainError('VALIDATION_ERROR', 'Arquivo excede o limite de 25 MB no storage do OS.'));
+      return err(domainError('VALIDATION_ERROR', 'Arquivo excede o limite de 64 MB no storage do OS.'));
     }
     const resolved = this.resolveSafePath(relPath);
     if (!resolved.ok) return resolved;

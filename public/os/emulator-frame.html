@@ -50,10 +50,58 @@
       letter-spacing: 0.1em;
     }
     .emu-idle__desc {
-      max-width: 460px;
+      max-width: 480px;
       font-size: 12px;
       line-height: 1.5;
       color: #9bb3a3;
+    }
+    .emu-diag {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      gap: 10px;
+      background: rgba(5, 8, 6, 0.94);
+      border: 2px solid #f25430;
+      z-index: 45;
+    }
+    .emu-diag.is-hidden { display: none; }
+    .emu-diag__title {
+      font-size: 15px;
+      font-weight: 800;
+      color: #f25430;
+      letter-spacing: 0.08em;
+    }
+    .emu-diag__msg {
+      max-width: 520px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #f3dfd9;
+    }
+    .emu-diag__meta {
+      max-width: 520px;
+      font-size: 11px;
+      line-height: 1.45;
+      color: #9bb3a3;
+      background: rgba(14, 24, 18, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 8px 12px;
+      word-break: break-word;
+    }
+    .emu-diag__btn {
+      margin-top: 4px;
+      padding: 8px 16px;
+      background: #54d930;
+      color: #070b08;
+      border: none;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
     }
     .emu-crt-layer {
       position: absolute;
@@ -83,8 +131,14 @@
     <div class="emu-idle" id="emu-idle">
       <div class="emu-idle__title" id="emu-idle-title">CYBERDECK WASM CORE // PRONTO</div>
       <div class="emu-idle__desc" id="emu-idle-desc">
-        Selecione um console (GBA, SNES ou Arcade) e carregue um arquivo de ROM do seu PC. A ROM roda 100% em memória local via WebAssembly.
+        Selecione um console (GBA, SNES ou Arcade) e carregue um arquivo de ROM (.gba, .smc, .sfc ou .zip) do seu PC.
       </div>
+    </div>
+    <div class="emu-diag is-hidden" id="emu-diag" role="alert">
+      <div class="emu-diag__title" id="emu-diag-title">DIAGNÓSTICO DO EMULADOR</div>
+      <div class="emu-diag__msg" id="emu-diag-msg"></div>
+      <div class="emu-diag__meta" id="emu-diag-meta"></div>
+      <button type="button" class="emu-diag__btn" id="emu-diag-retry">↻ Recriar Emulador e Tentar Novamente</button>
     </div>
     <div class="emu-crt-layer is-on" id="emu-crt-layer" aria-hidden="true"></div>
   </div>

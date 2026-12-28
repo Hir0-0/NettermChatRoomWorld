@@ -622,47 +622,61 @@
     }
   }
 
+  function recreateEmulatorIframe() {
+    const cabinet = st.root?.querySelector('#ah-cabinet');
+    if (!cabinet) return null;
+    const oldIframe = cabinet.querySelector('#ah-emu-iframe');
+    if (oldIframe) {
+      oldIframe.onload = null;
+      try {
+        oldIframe.src = 'about:blank';
+      } catch {}
+      oldIframe.remove();
+    }
+    const fresh = document.createElement('iframe');
+    fresh.id = 'ah-emu-iframe';
+    fresh.className = 'ah-emu-iframe';
+    fresh.title = 'Emulador WebAssembly Cyberdeck';
+    fresh.setAttribute('allow', 'fullscreen; gamepad; autoplay');
+    cabinet.appendChild(fresh);
+    return fresh;
+  }
+
   function dispatchBootPayloadToFrame() {
-    if (!st.root || (!st.romSessionUrl && !st.romBuffer)) return;
+    if (!st.root || !st.romBuffer) return;
     if (st.sentBootSeq === st.pendingBootSeq) return;
     const iframe = st.root.querySelector('#ah-emu-iframe');
     if (!iframe?.contentWindow) return;
 
     st.sentBootSeq = st.pendingBootSeq;
     const sys = getSystemInfo(st.selectedSystem);
-    const payload = {
-      type: 'ejs:boot',
-      core: sys.ejsCore,
-      fileName: st.romFileName || `${st.gameTitle || 'rom'}.gba`,
-      gameTitle: st.gameTitle,
-      loaderBase: st.loaderBase,
-      romUrl: st.romSessionUrl || '',
-      crtEnabled: st.crtEnabled,
-    };
-
-    if (st.romSessionUrl) {
-      iframe.contentWindow.postMessage(payload, window.location.origin);
-    } else if (st.romBuffer) {
-      const copy = st.romBuffer.slice(0);
-      iframe.contentWindow.postMessage(
-        { ...payload, romBuffer: copy },
-        window.location.origin,
-        [copy],
-      );
-    }
+    const copy = st.romBuffer.slice(0);
+    iframe.contentWindow.postMessage(
+      {
+        type: 'ejs:boot',
+        core: sys.ejsCore,
+        fileName: st.romFileName || `${st.gameTitle || 'rom'}.gba`,
+        gameTitle: st.gameTitle,
+        loaderBase: st.loaderBase,
+        romBuffer: copy,
+        crtEnabled: st.crtEnabled,
+      },
+      window.location.origin,
+      [copy],
+    );
   }
 
   function bootCurrentRomInFrame() {
-    if ((!st.romSessionUrl && !st.romBuffer) || !st.root) return;
-    const iframe = st.root.querySelector('#ah-emu-iframe');
+    if (!st.romBuffer || !st.root) return;
+    // Destroy old iframe completely and create a fresh instance (zero stale window.EJS_* globals!)
+    const iframe = recreateEmulatorIframe();
     if (!iframe) return;
 
     st.pendingBootSeq += 1;
-    // Fresh iframe reload guarantees clean EmulatorJS WebAssembly initialization when changing ROM/core
     iframe.onload = () => {
       dispatchBootPayloadToFrame();
     };
-    iframe.src = `/emulator-frame?t=${Date.now()}`;
+    iframe.src = `/emulator-frame?t=${Date.now()}_${st.pendingBootSeq}`;
   }
 
   function autoDetectSystemFromFile(fileName) {
@@ -693,27 +707,7 @@
     const nameEl = st.root?.querySelector('#ah-rom-name');
     const metaEl = st.root?.querySelector('#ah-rom-meta');
     if (nameEl) nameEl.textContent = file.name;
-    if (metaEl) metaEl.textContent = `${st.selectedSystem.toUpperCase()} · ${formatBytes(file.size)} · Preparando sessão RAM...`;
-
-    // Stage ROM in ephemeral RAM-only route so EmulatorJS/RetroArch receives a real URL with exact filename & extension
-    try {
-      const res = await fetch('/api/emulators/rom-session', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/octet-stream',
-          'X-Rom-Filename': encodeURIComponent(file.name),
-        },
-        body: buf,
-      });
-      const data = await res.json();
-      if (res.ok && data.ok && data.romUrl) {
-        st.romSessionUrl = data.romUrl;
-      }
-    } catch {
-      // Fallback to postMessage File object inside emulator-frame.js
-    }
-
-    if (metaEl) metaEl.textContent = `${st.selectedSystem.toUpperCase()} · ${formatBytes(file.size)} · RAM Efêmera (sem upload em disco)`;
+    if (metaEl) metaEl.textContent = `${st.selectedSystem.toUpperCase()} · ${formatBytes(file.size)} · Memória Local (Blob URL)`;
 
     publishPadProfileForTab('emulators');
     await refreshServerSaves();
@@ -733,6 +727,11 @@
       if (msg.type === 'ejs:frame-mounted') {
         if (st.pendingBootSeq > st.sentBootSeq) {
           dispatchBootPayloadToFrame();
+        }
+      } else if (msg.type === 'ejs:retry') {
+        if (st.romBuffer) {
+          bootCurrentRomInFrame();
+          showToast('Emulador recriado do zero.');
         }
       } else if (msg.type === 'ejs:state-data' && msg.buffer) {
         void uploadSaveStateToServer(msg.slot || 1, msg.buffer);

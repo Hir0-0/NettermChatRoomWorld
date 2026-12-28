@@ -95,7 +95,7 @@
       return;
     }
 
-    if (TEXT_EXTS.has(entry.ext) || entry.sizeBytes < 256 * 1024) {
+    if (TEXT_EXTS.has(entry.ext)) {
       try {
         const res = await fetch(`/api/storage/file?path=${encodeURIComponent(entry.relativePath)}&inline=1`);
         if (!res.ok) throw new Error('Falha ao ler arquivo.');
@@ -113,7 +113,13 @@
       return;
     }
 
-    window.open(`/api/storage/file?path=${encodeURIComponent(entry.relativePath)}`, '_blank');
+    // Pure binary download preserving exact filename & extension (.zip, .gba, .smc, .sfc, etc.)
+    const a = document.createElement('a');
+    a.href = `/api/storage/file?path=${encodeURIComponent(entry.relativePath)}`;
+    a.download = entry.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
   }
 
   function renderExplorer() {
@@ -156,7 +162,7 @@
               <button type="button" class="exp-mini-btn" data-ren-idx="${idx}">Renomear</button>
               ${
                 e.kind === 'file'
-                  ? `<a class="exp-mini-btn" href="/api/storage/file?path=${encodeURIComponent(e.relativePath)}" download style="text-decoration:none">Baixar</a>`
+                  ? `<a class="exp-mini-btn" href="/api/storage/file?path=${encodeURIComponent(e.relativePath)}" download="${escapeHtml(e.name)}" style="text-decoration:none">Baixar</a>`
                   : ''
               }
               <button type="button" class="exp-mini-btn exp-mini-btn--danger" data-del-idx="${idx}">Excluir</button>

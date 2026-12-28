@@ -1558,8 +1558,9 @@ export class HttpUiServer {
         const safeName = found.value.fileName.replace(/["\\\r\n]/g, '_');
         res.writeHead(200, {
           'Content-Type': 'application/octet-stream',
+          'X-Content-Type-Options': 'nosniff',
           'Content-Length': String(found.value.data.length),
-          'Content-Disposition': `attachment; filename="${safeName}"`,
+          'Content-Disposition': `attachment; filename="${safeName}"; filename*=UTF-8''${encodeURIComponent(found.value.fileName)}`,
           'Cache-Control': 'no-store',
         });
         res.end(found.value.data);
@@ -1772,7 +1773,8 @@ export class HttpUiServer {
         const inline = urlObj.searchParams.get('inline') === '1';
         const safeName = loaded.value.entry.name.replace(/["\\\r\n]/g, '_');
         res.writeHead(200, {
-          'Content-Type': loaded.value.entry.mimeType,
+          'Content-Type': inline ? loaded.value.entry.mimeType : 'application/octet-stream',
+          'X-Content-Type-Options': 'nosniff',
           'Content-Length': String(loaded.value.data.length),
           'Content-Disposition': inline
             ? `inline; filename="${safeName}"`

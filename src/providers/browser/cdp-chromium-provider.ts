@@ -279,6 +279,7 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
 
   private readonly sessions = new Map<string, InternalSession>();
   private readonly listeners = new Set<BrowserEventListener>();
+  private readonly pendingDownloads = new Map<string, string>();
   private proxyStatus: BrowserProxyStatus;
 
   constructor(options: CdpChromiumProviderOptions) {
@@ -444,10 +445,24 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
     await client.connect(wsUrl);
     this.cdp = client;
 
-    // Watch CDP events for page title/URL updates & internal OS download notifications
+    // Watch CDP events for page title/URL updates & internal OS raw binary downloads
     client.onEvent((method, params, cdpSessionId) => {
-      if (method === 'Browser.downloadProgress' && params.state === 'completed') {
-        void this.notifyLatestDownloads();
+      if (method === 'Browser.downloadWillBegin') {
+        const guid = typeof params.guid === 'string' ? params.guid : '';
+        const suggested = typeof params.suggestedFilename === 'string' ? params.suggestedFilename : '';
+        if (guid && suggested) {
+          this.pendingDownloads.set(guid, path.basename(suggested));
+        }
+        return;
+      }
+      if (method === 'Browser.downloadProgress') {
+        const guid = typeof params.guid === 'string' ? params.guid : '';
+        const state = typeof params.state === 'string' ? params.state : '';
+        if (state === 'completed') {
+          void this.finalizeCompletedDownload(guid);
+        } else if (state === 'canceled') {
+          if (guid) this.pendingDownloads.delete(guid);
+        }
         return;
       }
       if (!cdpSessionId) return;
@@ -474,6 +489,40 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
       this.chromeProc = null;
       this.sessions.clear();
     });
+  }
+
+  private async finalizeCompletedDownload(guid: string): Promise<void> {
+    const suggested = guid ? this.pendingDownloads.get(guid) : undefined;
+    if (guid) this.pendingDownloads.delete(guid);
+
+    // Safety fallback: if a Chromium build ever wrote the file under its GUID name, rename back to exact original filename
+    if (guid && suggested) {
+      const safeName = suggested.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim();
+      if (safeName && safeName !== guid) {
+        const guidPath = path.join(this.downloadsDir, guid);
+        try {
+          const stat = await fs.stat(guidPath);
+          if (stat.isFile()) {
+            const ext = path.extname(safeName);
+            const stem = ext ? safeName.slice(0, -ext.length) : safeName;
+            let targetPath = path.join(this.downloadsDir, safeName);
+            for (let n = 1; n <= 99; n++) {
+              try {
+                await fs.access(targetPath);
+                targetPath = path.join(this.downloadsDir, `${stem} (${n})${ext}`);
+              } catch {
+                break;
+              }
+            }
+            await fs.rename(guidPath, targetPath);
+          }
+        } catch {
+          // Already saved directly under its original filename via behavior:'allow'
+        }
+      }
+    }
+
+    await this.notifyLatestDownloads();
   }
 
   private async notifyLatestDownloads(): Promise<void> {
@@ -583,11 +632,11 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
       };
       const browserContextId = ctxRes.browserContextId;
 
-      // Redirect all downloads strictly to Cyberdeck OS internal storage (never host Downloads folder)
+      // Redirect all downloads strictly to Cyberdeck OS internal storage as pure raw binary preserving exact filename/extension
       await fs.mkdir(this.downloadsDir, { recursive: true });
       await cdp
         .send('Browser.setDownloadBehavior', {
-          behavior: 'allowAndName',
+          behavior: 'allow',
           browserContextId,
           downloadPath: this.downloadsDir,
           eventsEnabled: true,
@@ -1074,7 +1123,7 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
       const entries = await fs.readdir(this.downloadsDir, { withFileTypes: true });
       const items: BrowserDownloadItem[] = [];
       for (const entry of entries) {
-        if (!entry.isFile() || entry.name.endsWith('.crdownload')) continue;
+        if (!entry.isFile() || entry.name.endsWith('.crdownload') || entry.name.endsWith('.tmp')) continue;
         const full = path.join(this.downloadsDir, entry.name);
         const stat = await fs.stat(full);
         items.push({

@@ -202,11 +202,24 @@ describe('Stage 2 (v2) — Unified Arcade Hub, WebAssembly Emulators & Server Sa
     expect(romGetRange.status).toBe(206);
     expect(await romGetRange.text()).toBe('GBA-HEADER');
 
-    // 11. emulator-frame.js avoids incomplete EJS_defaultControls crash & iframe autoplay freeze
+    // 11. Bug 2 regression checks: fresh iframe recreation, local Blob URL, EJS_disableDatabases, ZIP support & 15s diagnostic timeout
     const frameJsRes = await fetch(`${addr.url}/os/emulator-frame.js`);
     const frameJs = await frameJsRes.text();
     expect(frameJs).not.toContain('window.EJS_defaultControls =');
+    expect(frameJs).toContain('window.EJS_disableDatabases = true');
     expect(frameJs).toContain('window.EJS_startOnLoaded = false');
     expect(frameJs).toContain('window.EJS_threads = false');
+    expect(frameJs).toContain('URL.createObjectURL(romBlob)');
+    expect(frameJs).toContain('DIAGNOSTIC_TIMEOUT_MS = 15000');
+    expect(frameJs).toContain('extractRomFromZipIfApplicable');
+
+    const hubJsRes = await fetch(`${addr.url}/os/arcade-hub-app.js`);
+    const hubJs = await hubJsRes.text();
+    expect(hubJs).toContain('function recreateEmulatorIframe()');
+    expect(hubJs).toContain('oldIframe.remove()');
+
+    const frameHtmlRes = await fetch(`${addr.url}/emulator-frame`);
+    const frameHtmlLatest = await frameHtmlRes.text();
+    expect(frameHtmlLatest).toContain('id="emu-diag"');
   });
 });

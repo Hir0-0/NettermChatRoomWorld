@@ -443,7 +443,7 @@
                 (d) => `
               <div class="cbr-dl-item">
                 <span>📄 ${escapeHtml(d.fileName)} <small style="color:#8ea696">(${formatBytes(d.sizeBytes)})</small></span>
-                <a class="btn btn--sm" href="/api/browser/downloads/${encodeURIComponent(d.fileName)}" download>⬇ Baixar</a>
+                <a class="btn btn--sm" href="/api/browser/downloads/${encodeURIComponent(d.fileName)}" download="${escapeHtml(d.fileName)}">⬇ Baixar</a>
               </div>
             `,
               )

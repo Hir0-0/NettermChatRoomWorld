@@ -217,4 +217,68 @@ describe('Stage 3 (v2) — CyberBrowser (Remote Headless Chromium CDP + VPN/Prox
     },
     30_000,
   );
+
+  it('serves CyberBrowser & Explorer binary files (.zip, .gba, .sfc) as pure raw unencrypted Buffer with exact SHA-256 & filename', async () => {
+    const crypto = await import('node:crypto');
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cyberbrowser-rawbin-'));
+    cleanups.push(() => fs.rm(tmpDir, { recursive: true, force: true }));
+
+    const storageDir = path.join(tmpDir, 'os-storage');
+    const downloadsDir = path.join(storageDir, 'Downloads');
+    await fs.mkdir(downloadsDir, { recursive: true });
+
+    // Raw binary payload containing non-UTF8 bytes (0x00, 0xFF, ZIP magic PK\x03\x04, etc.)
+    const rawZipBytes = Buffer.from([
+      0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00, 0x08, 0x00,
+      0xde, 0xad, 0xbe, 0xef, 0x00, 0xff, 0xfe, 0x80, 0x81, 0x90,
+      0x01, 0x02, 0x03, 0x04, 0xaa, 0xbb, 0xcc, 0xdd,
+    ]);
+    const expectedHash = crypto.createHash('sha256').update(rawZipBytes).digest('hex');
+    await fs.writeFile(path.join(downloadsDir, 'Pokemon Emerald.zip'), rawZipBytes);
+
+    const runtime = await createWebUiRuntime({
+      uiHost: '127.0.0.1',
+      uiPort: 0,
+      downloadsDir: path.join(tmpDir, 'chat-dl'),
+      identityPath: path.join(tmpDir, 'id.json'),
+      historyPath: path.join(tmpDir, 'hist.jsonl'),
+      customAppsPath: path.join(tmpDir, 'apps.json'),
+      osStorageDir: storageDir,
+      browserDownloadsDir: downloadsDir,
+      browserBookmarksPath: path.join(tmpDir, 'bookmarks.json'),
+    });
+    const addr = await runtime.server.start();
+    cleanups.push(async () => {
+      await runtime.browserProvider.dispose();
+      await runtime.server.stop();
+    });
+
+    // 1. CyberBrowser download endpoint delivers byte-for-byte identical raw binary
+    const bRes = await fetch(`${addr.url}/api/browser/downloads/${encodeURIComponent('Pokemon Emerald.zip')}`);
+    expect(bRes.status).toBe(200);
+    expect(bRes.headers.get('content-type')).toBe('application/octet-stream');
+    expect(bRes.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(bRes.headers.get('content-disposition')).toContain('Pokemon Emerald.zip');
+    const bBuf = Buffer.from(await bRes.arrayBuffer());
+    expect(bBuf.length).toBe(rawZipBytes.length);
+    expect(crypto.createHash('sha256').update(bBuf).digest('hex')).toBe(expectedHash);
+
+    // 2. Explorer /api/storage/file download endpoint delivers byte-for-byte identical raw binary
+    const sRes = await fetch(`${addr.url}/api/storage/file?path=${encodeURIComponent('Downloads/Pokemon Emerald.zip')}`);
+    expect(sRes.status).toBe(200);
+    expect(sRes.headers.get('content-type')).toBe('application/octet-stream');
+    expect(sRes.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(sRes.headers.get('content-disposition')).toContain('Pokemon Emerald.zip');
+    const sBuf = Buffer.from(await sRes.arrayBuffer());
+    expect(sBuf.length).toBe(rawZipBytes.length);
+    expect(crypto.createHash('sha256').update(sBuf).digest('hex')).toBe(expectedHash);
+
+    // 3. Verify CDP provider uses behavior: 'allow' (not allowAndName which overwrites filenames with GUIDs)
+    const providerSrc = await fs.readFile(
+      path.resolve(process.cwd(), 'src/providers/browser/cdp-chromium-provider.ts'),
+      'utf8',
+    );
+    expect(providerSrc).toContain("behavior: 'allow'");
+    expect(providerSrc).not.toContain("behavior: 'allowAndName'");
+  });
 });
