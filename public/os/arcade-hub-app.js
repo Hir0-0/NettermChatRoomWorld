@@ -92,18 +92,23 @@
     activeTab: 'catalog', // 'catalog' | 'cyberbomb' | 'arcade' | 'emulators'
     bombermanMounted: false,
     systems: [
-      { id: 'gba', name: 'Game Boy Advance (GBA)', shortName: 'GBA', ejsCore: 'gba', extensions: ['.gba', '.zip'], accent: '#05AFF2' },
-      { id: 'snes', name: 'Super Nintendo (SNES)', shortName: 'SNES', ejsCore: 'snes', extensions: ['.sfc', '.smc', '.zip'], accent: '#54D930' },
+      { id: 'gba', name: 'Game Boy Advance (GBA)', shortName: 'GBA', ejsCore: 'gba', extensions: ['.gba', '.gb', '.gbc', '.zip'], accent: '#05AFF2' },
+      { id: 'snes', name: 'Super Nintendo (SNES)', shortName: 'SNES', ejsCore: 'snes', extensions: ['.sfc', '.smc', '.fig', '.zip'], accent: '#54D930' },
       { id: 'arcade', name: 'Arcade Clássicos (MAME/FBA)', shortName: 'Arcade', ejsCore: 'arcade', extensions: ['.zip', '.7z'], accent: '#F2A03D' },
     ],
     arcadeCatalog: STAGE5_NATIVE_GAMES.slice(),
     arcadeState: null,
     arcadeSse: null,
     arcadeKeysBound: false,
+    heldArcadeKeys: new Map(), // keyCode -> { slot, button }
     loaderBase: 'https://cdn.emulatorjs.org/stable/data/',
-    selectedSystem: 'snes',
+    selectedSystem: 'gba',
     romFile: null,
+    romFileName: '',
     romBuffer: null,
+    romSessionUrl: '',
+    pendingBootSeq: 0,
+    sentBootSeq: 0,
     gameKey: '',
     gameTitle: '',
     crtEnabled: true,
@@ -288,12 +293,20 @@
     };
   }
 
+  function releaseAllHeldArcadeKeys() {
+    if (st.heldArcadeKeys.size === 0) return;
+    for (const mapped of st.heldArcadeKeys.values()) {
+      sendArcadeInput(mapped.slot, mapped.button, false);
+    }
+    st.heldArcadeKeys.clear();
+  }
+
   function bindArcadeKeyboardOnce() {
     if (st.arcadeKeysBound) return;
     st.arcadeKeysBound = true;
 
     const mapKey = (code) => {
-      // Player 1 (WASD + Space/F = A, G/ShiftLeft = B)
+      // Player 1 (WASD + Space = A, F/ShiftLeft = B)
       if (code === 'KeyW') return { slot: 0, button: 'up' };
       if (code === 'KeyS') return { slot: 0, button: 'down' };
       if (code === 'KeyA') return { slot: 0, button: 'left' };
@@ -318,27 +331,52 @@
       if (!mapped) return;
       ev.preventDefault();
       if (!ev.repeat) {
+        st.heldArcadeKeys.set(ev.code, mapped);
         sendArcadeInput(mapped.slot, mapped.button, true);
       }
     });
 
     window.addEventListener('keyup', (ev) => {
+      const held = st.heldArcadeKeys.get(ev.code);
+      if (held) {
+        st.heldArcadeKeys.delete(ev.code);
+        sendArcadeInput(held.slot, held.button, false);
+        return;
+      }
       if (!isArcadeTabActive()) return;
       const mapped = mapKey(ev.code);
       if (!mapped) return;
       sendArcadeInput(mapped.slot, mapped.button, false);
     });
+
+    window.addEventListener('blur', releaseAllHeldArcadeKeys);
   }
 
   // ================= UNIVERSAL /PAD & GAMEPAD BRIDGE =================
   function publishPadProfileForTab(tab) {
+    if (tab !== 'arcade') {
+      releaseAllHeldArcadeKeys();
+    }
     if (tab === 'cyberbomb') {
       OS.syncCyberBombPadProfile?.();
       return;
     }
     if (tab === 'arcade') {
-      const targetId = st.arcadeState?.activeGameId || 'bubble_bobble';
-      void selectNativeArcadeGame(targetId);
+      if (st.arcadeState?.meta) {
+        const m = st.arcadeState.meta;
+        fetch('/api/pad/profile', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            gameId: m.id,
+            title: m.shortName || m.title,
+            layout: m.padLayout || 'dpad_2btn',
+            buttonLabels: m.buttonLabels || { A: 'A', B: 'B', START: 'START' },
+          }),
+        }).catch(() => {});
+      } else {
+        void selectNativeArcadeGame('bubble_bobble');
+      }
       return;
     }
     if (tab === 'emulators') {
@@ -584,34 +622,52 @@
     }
   }
 
-  function bootCurrentRomInFrame() {
-    if (!st.romBuffer || !st.root) return;
+  function dispatchBootPayloadToFrame() {
+    if (!st.root || (!st.romSessionUrl && !st.romBuffer)) return;
+    if (st.sentBootSeq === st.pendingBootSeq) return;
     const iframe = st.root.querySelector('#ah-emu-iframe');
-    if (!iframe) return;
+    if (!iframe?.contentWindow) return;
 
+    st.sentBootSeq = st.pendingBootSeq;
     const sys = getSystemInfo(st.selectedSystem);
-    // Fresh iframe reload guarantees clean EmulatorJS WebAssembly initialization when changing ROM/core
-    iframe.onload = () => {
+    const payload = {
+      type: 'ejs:boot',
+      core: sys.ejsCore,
+      fileName: st.romFileName || `${st.gameTitle || 'rom'}.gba`,
+      gameTitle: st.gameTitle,
+      loaderBase: st.loaderBase,
+      romUrl: st.romSessionUrl || '',
+      crtEnabled: st.crtEnabled,
+    };
+
+    if (st.romSessionUrl) {
+      iframe.contentWindow.postMessage(payload, window.location.origin);
+    } else if (st.romBuffer) {
       const copy = st.romBuffer.slice(0);
-      iframe.contentWindow?.postMessage(
-        {
-          type: 'ejs:boot',
-          core: sys.ejsCore,
-          gameTitle: st.gameTitle,
-          loaderBase: st.loaderBase,
-          romBuffer: copy,
-          crtEnabled: st.crtEnabled,
-        },
+      iframe.contentWindow.postMessage(
+        { ...payload, romBuffer: copy },
         window.location.origin,
         [copy],
       );
+    }
+  }
+
+  function bootCurrentRomInFrame() {
+    if ((!st.romSessionUrl && !st.romBuffer) || !st.root) return;
+    const iframe = st.root.querySelector('#ah-emu-iframe');
+    if (!iframe) return;
+
+    st.pendingBootSeq += 1;
+    // Fresh iframe reload guarantees clean EmulatorJS WebAssembly initialization when changing ROM/core
+    iframe.onload = () => {
+      dispatchBootPayloadToFrame();
     };
     iframe.src = `/emulator-frame?t=${Date.now()}`;
   }
 
   function autoDetectSystemFromFile(fileName) {
     const lower = String(fileName || '').toLowerCase();
-    if (lower.endsWith('.gba')) return 'gba';
+    if (lower.endsWith('.gba') || lower.endsWith('.gb') || lower.endsWith('.gbc')) return 'gba';
     if (lower.endsWith('.sfc') || lower.endsWith('.smc') || lower.endsWith('.fig')) return 'snes';
     return st.selectedSystem;
   }
@@ -622,21 +678,47 @@
     st.selectedSystem = detected;
     renderSystemPills();
 
+    const sysInfo = getSystemInfo(st.selectedSystem);
+    const bezelLabel = st.root?.querySelector('#ah-bezel-sys');
+    if (bezelLabel && sysInfo) bezelLabel.textContent = sysInfo.name.toUpperCase();
+
     const buf = await file.arrayBuffer();
     st.romFile = file;
+    st.romFileName = file.name;
     st.romBuffer = buf;
+    st.romSessionUrl = '';
     st.gameTitle = file.name.replace(/\.[^.]+$/, '');
     st.gameKey = `${st.selectedSystem}_${sanitizeKey(file.name)}_${file.size}`;
 
     const nameEl = st.root?.querySelector('#ah-rom-name');
     const metaEl = st.root?.querySelector('#ah-rom-meta');
     if (nameEl) nameEl.textContent = file.name;
-    if (metaEl) metaEl.textContent = `${st.selectedSystem.toUpperCase()} · ${formatBytes(file.size)} · Memória Local`;
+    if (metaEl) metaEl.textContent = `${st.selectedSystem.toUpperCase()} · ${formatBytes(file.size)} · Preparando sessão RAM...`;
+
+    // Stage ROM in ephemeral RAM-only route so EmulatorJS/RetroArch receives a real URL with exact filename & extension
+    try {
+      const res = await fetch('/api/emulators/rom-session', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'X-Rom-Filename': encodeURIComponent(file.name),
+        },
+        body: buf,
+      });
+      const data = await res.json();
+      if (res.ok && data.ok && data.romUrl) {
+        st.romSessionUrl = data.romUrl;
+      }
+    } catch {
+      // Fallback to postMessage File object inside emulator-frame.js
+    }
+
+    if (metaEl) metaEl.textContent = `${st.selectedSystem.toUpperCase()} · ${formatBytes(file.size)} · RAM Efêmera (sem upload em disco)`;
 
     publishPadProfileForTab('emulators');
     await refreshServerSaves();
     bootCurrentRomInFrame();
-    showToast(`ROM carregada em memória: ${file.name}`);
+    showToast(`ROM pronta (${sysInfo?.shortName || st.selectedSystem.toUpperCase()}): ${file.name} — clique em Play na tela!`);
   }
 
   function bindFrameMessagesOnce() {
@@ -648,7 +730,11 @@
       const msg = ev.data;
       if (!msg || typeof msg !== 'object') return;
 
-      if (msg.type === 'ejs:state-data' && msg.buffer) {
+      if (msg.type === 'ejs:frame-mounted') {
+        if (st.pendingBootSeq > st.sentBootSeq) {
+          dispatchBootPayloadToFrame();
+        }
+      } else if (msg.type === 'ejs:state-data' && msg.buffer) {
         void uploadSaveStateToServer(msg.slot || 1, msg.buffer);
       } else if (msg.type === 'ejs:state-loaded') {
         showToast(`📂 Save State do Slot ${msg.slot} carregado!`);
@@ -914,16 +1000,16 @@
               <div class="ah-rom-bar" id="ah-rom-dropzone">
                 <div class="ah-rom-info">
                   <span class="ah-rom-name" id="ah-rom-name">Nenhuma ROM carregada</span>
-                  <span style="color:#8ea696" id="ah-rom-meta">Escolha .gba, .sfc, .smc ou .zip do PC</span>
+                  <span style="color:#8ea696" id="ah-rom-meta">Escolha .gba, .gb, .gbc, .sfc, .smc ou .zip do PC</span>
                 </div>
-                <input type="file" id="ah-rom-input" accept=".gba,.sfc,.smc,.fig,.zip,.7z" class="is-hidden" />
+                <input type="file" id="ah-rom-input" accept=".gba,.gb,.gbc,.sfc,.smc,.fig,.zip,.7z" class="is-hidden" />
                 <button type="button" class="btn btn--primary btn--sm" id="ah-btn-pick-rom">📂 Escolher ROM do PC</button>
               </div>
 
               <div class="ah-cabinet has-bezel" id="ah-cabinet">
                 <div class="ah-bezel-head">
                   <span>ヒロ // CYBERDECK ARCADE CRT</span>
-                  <span id="ah-bezel-sys">SUPER NINTENDO (SNES)</span>
+                  <span id="ah-bezel-sys">GAME BOY ADVANCE (GBA)</span>
                 </div>
                 <iframe
                   id="ah-emu-iframe"
@@ -965,7 +1051,10 @@
 
     // Tab navigation
     container.querySelectorAll('[data-ah-tab]').forEach((btn) => {
-      btn.addEventListener('click', () => switchTab(btn.dataset.ahTab));
+      btn.addEventListener('click', () => {
+        btn.blur();
+        switchTab(btn.dataset.ahTab);
+      });
     });
 
     container.querySelector('#ah-cat-open-bomb')?.addEventListener('click', () => {
@@ -974,6 +1063,7 @@
 
     container.querySelectorAll('[data-open-arcade]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        btn.blur();
         openNativeArcadeGame(btn.dataset.openArcade);
       });
     });
@@ -996,21 +1086,26 @@
       });
     });
 
-    // Stage 5 Native Arcade Arena toolbar buttons
-    container.querySelector('#ah-arcade-btn-start')?.addEventListener('click', () => {
+    // Stage 5 Native Arcade Arena toolbar buttons (blur after click so Space/Enter stay purely in-game!)
+    container.querySelector('#ah-arcade-btn-start')?.addEventListener('click', (ev) => {
+      ev.currentTarget.blur();
       void sendArcadeControl('start');
     });
-    container.querySelector('#ah-arcade-btn-reset')?.addEventListener('click', () => {
+    container.querySelector('#ah-arcade-btn-reset')?.addEventListener('click', (ev) => {
+      ev.currentTarget.blur();
       void sendArcadeControl('reset');
     });
-    container.querySelector('#ah-arcade-btn-bot')?.addEventListener('click', () => {
+    container.querySelector('#ah-arcade-btn-bot')?.addEventListener('click', (ev) => {
+      ev.currentTarget.blur();
       void sendArcadeControl('toggle_bot');
     });
-    container.querySelector('#ah-arcade-btn-variant')?.addEventListener('click', () => {
+    container.querySelector('#ah-arcade-btn-variant')?.addEventListener('click', (ev) => {
+      ev.currentTarget.blur();
       const next = st.arcadeState?.variant === 'air_hockey' ? 'pong' : 'air_hockey';
       void sendArcadeControl('set_variant', { variant: next });
     });
-    container.querySelector('#ah-arcade-btn-fs')?.addEventListener('click', async () => {
+    container.querySelector('#ah-arcade-btn-fs')?.addEventListener('click', async (ev) => {
+      ev.currentTarget.blur();
       const stage = container.querySelector('#ah-arcade-stage');
       if (!stage) return;
       try {

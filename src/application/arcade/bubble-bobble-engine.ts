@@ -1,6 +1,12 @@
 /**
  * Pure REA Engine #1: Bubble Bobble Co-op Local (2 Players or 1P + Bot CPU).
  * Trap patrolling enemies in bubbles, pop trapped bubbles for points, and advance stages!
+ *
+ * Bugfixes applied:
+ *  - Players spawn properly grounded on floor y=11 with responsive jump height (JUMP_VY=-12.6) and down+A drop-through.
+ *  - Enemies spawn on actual stage platforms with gravity & platform-edge patrol (no mid-air floating).
+ *  - Player 2 human takeover automatically disables Bot P2 when human presses input on slot 1.
+ *  - Floating bubbles settle at reachable ceiling y=2.2 so trapped enemies are always poppable.
  */
 
 import type {
@@ -27,6 +33,7 @@ interface BbPlayer {
   vy: number;
   facing: -1 | 1;
   onGround: boolean;
+  dropThroughMs: number;
   lives: number;
   score: number;
   invulnMs: number;
@@ -38,6 +45,7 @@ interface BbEnemy {
   x: number;
   y: number;
   vx: number;
+  vy: number;
   trapped: boolean;
   trapMs: number;
 }
@@ -55,20 +63,21 @@ interface BbBubble {
 
 const WORLD_W = 16;
 const WORLD_H = 12;
+const FLOOR_Y = 11;
 const GRAVITY = 24;
-const JUMP_VY = -11.2;
-const MOVE_SPEED = 5.4;
+const JUMP_VY = -12.6;
+const MOVE_SPEED = 5.6;
 
 const STAGE_PLATFORMS: readonly (readonly Platform[])[] = [
   [
-    { x: 0, y: 11, w: 16 },
+    { x: 0, y: FLOOR_Y, w: 16 },
     { x: 2, y: 8.5, w: 12 },
     { x: 1, y: 6, w: 5.5 },
     { x: 9.5, y: 6, w: 5.5 },
     { x: 4, y: 3.5, w: 8 },
   ],
   [
-    { x: 0, y: 11, w: 16 },
+    { x: 0, y: FLOOR_Y, w: 16 },
     { x: 1, y: 8.5, w: 5 },
     { x: 10, y: 8.5, w: 5 },
     { x: 4.5, y: 6, w: 7 },
@@ -114,11 +123,12 @@ export class BubbleBobbleEngine implements ArcadeGameEngine {
         color: '#54D930',
         isBot: false,
         x: 2.5,
-        y: 10.2,
+        y: FLOOR_Y,
         vx: 0,
         vy: 0,
         facing: 1,
         onGround: true,
+        dropThroughMs: 0,
         lives: 3,
         score: 0,
         invulnMs: 0,
@@ -130,11 +140,12 @@ export class BubbleBobbleEngine implements ArcadeGameEngine {
         color: '#05AFF2',
         isBot: this.botEnabled,
         x: 13.5,
-        y: 10.2,
+        y: FLOOR_Y,
         vx: 0,
         vy: 0,
         facing: -1,
         onGround: true,
+        dropThroughMs: 0,
         lives: 3,
         score: 0,
         invulnMs: 0,
@@ -147,23 +158,18 @@ export class BubbleBobbleEngine implements ArcadeGameEngine {
   private spawnStageEnemies(): void {
     this.enemies = [];
     this.bubbles = [];
+    const platforms = this.currentPlatforms().filter((p) => p.y < FLOOR_Y);
     const count = Math.min(7, 3 + this.stage);
-    const spawns = [
-      { x: 5, y: 2.8 },
-      { x: 11, y: 2.8 },
-      { x: 3, y: 5.3 },
-      { x: 13, y: 5.3 },
-      { x: 8, y: 7.8 },
-      { x: 4, y: 7.8 },
-      { x: 12, y: 7.8 },
-    ];
     for (let i = 0; i < count; i++) {
-      const sp = spawns[i % spawns.length]!;
+      const plat = platforms[i % platforms.length]!;
+      const frac = i < platforms.length ? 0.5 : (i % 2 === 0 ? 0.3 : 0.7);
+      const sx = plat.x + plat.w * frac;
       this.enemies.push({
         id: this.nextId++,
-        x: sp.x,
-        y: sp.y,
-        vx: (i % 2 === 0 ? 1 : -1) * (2.2 + this.stage * 0.25),
+        x: sx,
+        y: plat.y,
+        vx: (i % 2 === 0 ? 1 : -1) * (2.1 + Math.min(2.2, this.stage * 0.25)),
+        vy: 0,
         trapped: false,
         trapMs: 0,
       });
@@ -184,6 +190,9 @@ export class BubbleBobbleEngine implements ArcadeGameEngine {
       return;
     }
     if (input.slot !== 0 && input.slot !== 1) return;
+    if (input.slot === 1 && input.pressed && this.players[1]) {
+      this.players[1].isBot = false;
+    }
     const set = this.inputs[input.slot]!;
     if (input.pressed) set.add(input.button);
     else set.delete(input.button);
@@ -191,15 +200,15 @@ export class BubbleBobbleEngine implements ArcadeGameEngine {
 
   private shootBubble(p: BbPlayer): void {
     if (p.shootCdMs > 0 || p.lives <= 0) return;
-    p.shootCdMs = 260;
+    p.shootCdMs = 240;
     this.bubbles.push({
       id: this.nextId++,
       ownerSlot: p.slot,
       x: p.x + p.facing * 0.65,
-      y: p.y - 0.35,
-      vx: p.facing * 9.5,
+      y: p.y - 0.1,
+      vx: p.facing * 9.8,
       vy: 0,
-      ttlMs: 4200,
+      ttlMs: 4600,
       trappedEnemyId: null,
     });
   }
@@ -215,10 +224,10 @@ export class BubbleBobbleEngine implements ArcadeGameEngine {
     if (target.x < bot.x - 0.5) keys.add('left');
     else if (target.x > bot.x + 0.5) keys.add('right');
 
-    if (target.y < bot.y - 1.1 && bot.onGround) {
+    if (target.y < bot.y - 0.8 && bot.onGround) {
       keys.add('A');
     }
-    if (!targetBubble && Math.abs(target.y - bot.y) < 1.1 && Math.abs(target.x - bot.x) < 4.5) {
+    if (!targetBubble && Math.abs(target.y - bot.y) < 1.0 && Math.abs(target.x - bot.x) < 4.8) {
       bot.facing = target.x >= bot.x ? 1 : -1;
       keys.add('B');
     }
@@ -235,6 +244,7 @@ export class BubbleBobbleEngine implements ArcadeGameEngine {
 
       p.invulnMs = Math.max(0, p.invulnMs - dtMs);
       p.shootCdMs = Math.max(0, p.shootCdMs - dtMs);
+      p.dropThroughMs = Math.max(0, p.dropThroughMs - dtMs);
       const keys = this.inputs[p.slot]!;
 
       let moveX = 0;
@@ -247,7 +257,11 @@ export class BubbleBobbleEngine implements ArcadeGameEngine {
       }
       p.vx = moveX * MOVE_SPEED;
 
-      if ((keys.has('A') || keys.has('up')) && p.onGround) {
+      if (keys.has('down') && keys.has('A') && p.onGround && p.y < FLOOR_Y - 0.1) {
+        p.dropThroughMs = 220;
+        p.onGround = false;
+        p.vy = 2.0;
+      } else if ((keys.has('A') || keys.has('up')) && p.onGround) {
         p.vy = JUMP_VY;
         p.onGround = false;
       }
@@ -263,8 +277,9 @@ export class BubbleBobbleEngine implements ArcadeGameEngine {
 
       if (p.vy >= 0) {
         for (const plat of platforms) {
+          if (p.dropThroughMs > 0 && plat.y < FLOOR_Y) continue;
           if (p.x >= plat.x - 0.25 && p.x <= plat.x + plat.w + 0.25) {
-            if (prevY <= plat.y + 0.15 && p.y >= plat.y) {
+            if (prevY <= plat.y + 0.18 && p.y >= plat.y) {
               p.y = plat.y;
               p.vy = 0;
               p.onGround = true;
@@ -273,27 +288,59 @@ export class BubbleBobbleEngine implements ArcadeGameEngine {
           }
         }
       }
-      if (p.y > WORLD_H - 0.2) {
-        p.y = WORLD_H - 1;
+      if (p.y > FLOOR_Y) {
+        p.y = FLOOR_Y;
         p.vy = 0;
         p.onGround = true;
       }
     }
 
-    // Update enemies
+    // Update enemies with platform support and edge turnaround
     for (const e of this.enemies) {
       if (e.trapped) {
         e.trapMs -= dtMs;
         if (e.trapMs <= 0) {
           e.trapped = false;
+          e.vy = 0;
           this.bubbles = this.bubbles.filter((b) => b.trappedEnemyId !== e.id);
         }
         continue;
       }
+
+      const prevY = e.y;
+      const standingPlat = platforms.find(
+        (plat) => Math.abs(e.y - plat.y) < 0.15 && e.x >= plat.x - 0.2 && e.x <= plat.x + plat.w + 0.2,
+      );
+
       e.x += e.vx * dt;
-      if (e.x < 1.1 || e.x > WORLD_W - 1.1) {
-        e.vx = -e.vx;
-        e.x = Math.max(1.1, Math.min(WORLD_W - 1.1, e.x));
+      if (standingPlat) {
+        const minX = Math.max(0.8, standingPlat.x + 0.35);
+        const maxX = Math.min(WORLD_W - 0.8, standingPlat.x + standingPlat.w - 0.35);
+        if (e.x <= minX || e.x >= maxX) {
+          e.vx = -e.vx;
+          e.x = Math.max(minX, Math.min(maxX, e.x));
+        }
+        e.y = standingPlat.y;
+        e.vy = 0;
+      } else {
+        // Gravity when released from a floating bubble
+        e.vy = Math.min(13, e.vy + GRAVITY * dt);
+        e.y += e.vy * dt;
+        if (e.x < 0.9 || e.x > WORLD_W - 0.9) {
+          e.vx = -e.vx;
+          e.x = Math.max(0.9, Math.min(WORLD_W - 0.9, e.x));
+        }
+        for (const plat of platforms) {
+          if (e.x >= plat.x - 0.2 && e.x <= plat.x + plat.w + 0.2 && prevY <= plat.y + 0.2 && e.y >= plat.y) {
+            e.y = plat.y;
+            e.vy = 0;
+            break;
+          }
+        }
+        if (e.y > FLOOR_Y) {
+          e.y = FLOOR_Y;
+          e.vy = 0;
+        }
       }
 
       // Check player contact with free enemy
@@ -303,8 +350,9 @@ export class BubbleBobbleEngine implements ArcadeGameEngine {
           p.lives -= 1;
           p.invulnMs = 1800;
           p.x = p.slot === 0 ? 2.5 : 13.5;
-          p.y = 10.2;
+          p.y = FLOOR_Y;
           p.vy = 0;
+          p.onGround = true;
         }
       }
     }
@@ -316,18 +364,19 @@ export class BubbleBobbleEngine implements ArcadeGameEngine {
       b.x += b.vx * dt;
       b.vx *= 0.92;
       if (Math.abs(b.vx) < 1.2) {
-        b.vy = -1.6;
+        b.vy = -1.45;
       }
-      b.y = Math.max(1.2, b.y + b.vy * dt);
+      // Keep bubbles reachable from top platform (y=3.5)
+      b.y = Math.max(2.2, b.y + b.vy * dt);
       b.x = Math.max(0.8, Math.min(WORLD_W - 0.8, b.x));
 
       if (b.trappedEnemyId === null) {
-        const hit = this.enemies.find((e) => !e.trapped && Math.hypot(e.x - b.x, e.y - b.y) < 0.85);
+        const hit = this.enemies.find((e) => !e.trapped && Math.hypot(e.x - b.x, e.y - b.y) < 0.9);
         if (hit) {
           hit.trapped = true;
-          hit.trapMs = 5200;
+          hit.trapMs = 5600;
           b.trappedEnemyId = hit.id;
-          b.ttlMs = 5200;
+          b.ttlMs = 5600;
           b.vx = 0;
         }
       } else {
@@ -338,7 +387,7 @@ export class BubbleBobbleEngine implements ArcadeGameEngine {
         }
         // Pop trapped bubble when any player touches it!
         const popper = this.players.find(
-          (p) => p.lives > 0 && Math.hypot(p.x - b.x, p.y - b.y) < 0.9,
+          (p) => p.lives > 0 && Math.hypot(p.x - b.x, p.y - b.y) < 0.95,
         );
         if (popper) {
           this.enemies = this.enemies.filter((e) => e.id !== b.trappedEnemyId);
@@ -352,7 +401,10 @@ export class BubbleBobbleEngine implements ArcadeGameEngine {
       if (b.ttlMs <= 0) {
         if (b.trappedEnemyId !== null) {
           const freed = this.enemies.find((e) => e.id === b.trappedEnemyId);
-          if (freed) freed.trapped = false;
+          if (freed) {
+            freed.trapped = false;
+            freed.vy = 0;
+          }
         }
         this.bubbles.splice(i, 1);
       }

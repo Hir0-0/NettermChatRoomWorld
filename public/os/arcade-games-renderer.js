@@ -448,8 +448,19 @@
         }
       }
 
-      // Active piece
+      // Ghost piece preview + Active piece
       if (b.alive && b.piece && Array.isArray(b.piece.cells)) {
+        if (typeof b.piece.ghostY === 'number' && b.piece.ghostY > b.piece.y) {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+          ctx.lineWidth = 1;
+          for (const [cx, cy] of b.piece.cells) {
+            const gx = b.piece.x + cx;
+            const gy = b.piece.ghostY + cy;
+            if (gy >= 0 && gy < rows && gx >= 0 && gx < cols) {
+              ctx.strokeRect(ox + gx * cell + 2, oy + gy * cell + 2, cell - 4, cell - 4);
+            }
+          }
+        }
         ctx.fillStyle = b.piece.color || '#F2A03D';
         for (const [cx, cy] of b.piece.cells) {
           const px = b.piece.x + cx;
@@ -703,6 +714,7 @@
     // Heroes
     for (const hero of snap.heroes || []) {
       if (hero.hp <= 0) continue;
+      if (hero.invuln && Math.floor(tick / 3) % 2 === 0) continue;
       const hx = ox + hero.x * cell;
       const hy = oy + hero.y * cell;
       ctx.fillStyle = hero.color || '#54D930';

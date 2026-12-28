@@ -21,7 +21,7 @@
   ];
 
   const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg']);
-  const OFFICE_EXTS = new Set(['.docx', '.pdf', '.cdoc', '.csheet', '.cslide']);
+  const OFFICE_EXTS = new Set(['.docx', '.pdf', '.cdoc', '.csheet', '.cslide', '.csv']);
   const TEXT_EXTS = new Set(['.txt', '.md', '.json', '.csv', '.js', '.ts', '.css', '.html', '.log']);
 
   const st = {

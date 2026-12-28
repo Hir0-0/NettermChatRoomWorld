@@ -1,9 +1,10 @@
 /**
  * Cyberdeck OS Native App: CyberOffice Internal Suite (PC-Focused)
  * Separate from Zine / Bloco de Notas:
- *  - Documentos (Docs): Rich editor, Save to OS Storage, Import/Export .docx & .pdf
- *  - Planilhas (Sheets): 10x20 grid with live formulas (=SUM, =AVG, =MIN, =MAX, =COUNT, arithmetic), Save, CSV & PDF
- *  - Apresentações (Slides): Multi-slide deck, Fullscreen presenter, Save & PDF export
+ *  - Documentos (Docs): Rich editor (selection-preserving formatting), Save to OS Storage, Import/Export .docx & .pdf
+ *  - Planilhas (Sheets): 10x20 DOM-preserving grid (smooth Tab/Enter/click navigation), fixed formula engine
+ *    (=SUM/SOMA, =AVG/MEDIA, =MIN, =MAX, =COUNT/CONTAR ignoring empty cells + compound expressions), Save, Import/Export .csv & .pdf
+ *  - Apresentações (Slides): Multi-slide deck, interactive Fullscreen presenter (Arrow keys / Space / Click), Save & PDF export
  *  - Leitor de PDF: Native PDF viewer for local/OS files + "Extrair Texto -> Docs"
  */
 (function () {
@@ -20,6 +21,7 @@
     sheetTitle: 'Planilha_Orcamento',
     sheetRaw: {}, // "A1" -> raw string
     selectedCell: 'A1',
+    sheetBuilt: false,
     slidesTitle: 'Apresentacao_OS',
     slides: [
       {
@@ -34,6 +36,7 @@
       },
     ],
     activeSlideIdx: 0,
+    slidesKeyBound: false,
     pdfObjectUrl: null,
     pdfCurrentFile: null,
     pdfCurrentStoragePath: null,
@@ -71,9 +74,9 @@
     return String.fromCharCode(65 + c);
   }
 
-  // ================= SPREADSHEET FORMULA ENGINE =================
+  // ================= SPREADSHEET FORMULA ENGINE (BUGFIXES APPLIED) =================
   function parseCellRef(ref) {
-    const m = /^([A-J])(\d{1,2})$/i.exec(ref.trim());
+    const m = /^([A-J])(\d{1,2})$/i.exec(String(ref || '').trim());
     if (!m) return null;
     const col = m[1].toUpperCase().charCodeAt(0) - 65;
     const row = Number.parseInt(m[2], 10);
@@ -98,6 +101,53 @@
     return keys;
   }
 
+  function parseNumericValue(valStr) {
+    const trimmed = String(valStr ?? '').trim();
+    if (!trimmed) return null; // Empty cells are NOT 0!
+    const normalized = trimmed.replace(',', '.');
+    const num = Number(normalized);
+    return Number.isFinite(num) ? num : null;
+  }
+
+  function evaluateAggregate(fnRaw, argsStr, visited) {
+    const fn = fnRaw
+      .toUpperCase()
+      .replace('SOMA', 'SUM')
+      .replace('MÉDIA', 'AVG')
+      .replace('MEDIA', 'AVG')
+      .replace('CONTAR', 'COUNT');
+    const tokens = argsStr
+      .split(/[;,]/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const nums = [];
+    for (const tok of tokens) {
+      const rangeMatch = /^([A-J]\d{1,2}):([A-J]\d{1,2})$/i.exec(tok);
+      if (rangeMatch) {
+        const refs = expandRange(rangeMatch[1], rangeMatch[2]);
+        for (const rk of refs) {
+          const val = evaluateCell(rk, new Set(visited));
+          const n = parseNumericValue(val);
+          if (n !== null) nums.push(n);
+        }
+      } else if (parseCellRef(tok)) {
+        const val = evaluateCell(tok.toUpperCase(), new Set(visited));
+        const n = parseNumericValue(val);
+        if (n !== null) nums.push(n);
+      } else {
+        const n = parseNumericValue(tok);
+        if (n !== null) nums.push(n);
+      }
+    }
+    if (fn === 'COUNT') return nums.length;
+    if (nums.length === 0) return 0;
+    if (fn === 'SUM') return Number(nums.reduce((a, b) => a + b, 0).toFixed(6));
+    if (fn === 'AVG') return Number((nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(6));
+    if (fn === 'MIN') return Math.min(...nums);
+    if (fn === 'MAX') return Math.max(...nums);
+    return 0;
+  }
+
   function evaluateCell(key, visited) {
     const raw = String(st.sheetRaw[key] ?? '').trim();
     if (!raw) return '';
@@ -105,39 +155,40 @@
     if (visited.has(key)) return '#CYCLE';
     visited.add(key);
 
-    const expr = raw.slice(1).trim();
-    const aggMatch = /^(SUM|AVG|MIN|MAX|COUNT)\(([A-J]\d{1,2}):([A-J]\d{1,2})\)$/i.exec(expr);
-    if (aggMatch) {
-      const fn = aggMatch[1].toUpperCase();
-      const refs = expandRange(aggMatch[2], aggMatch[3]);
-      const nums = refs
-        .map((rk) => Number(evaluateCell(rk, new Set(visited))))
-        .filter((n) => Number.isFinite(n));
-      if (fn === 'COUNT') return String(nums.length);
-      if (nums.length === 0) return '0';
-      if (fn === 'SUM') return String(Number(nums.reduce((a, b) => a + b, 0).toFixed(4)));
-      if (fn === 'AVG') return String(Number((nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(4)));
-      if (fn === 'MIN') return String(Math.min(...nums));
-      if (fn === 'MAX') return String(Math.max(...nums));
-    }
+    let expr = raw.slice(1).trim();
 
-    // Arithmetic expression with cell references (safe subset: digits, operators, parens)
+    // 1. Evaluate aggregate functions inline (supports compound expressions like =SUM(A1:A3)*2+10 and PT aliases)
+    expr = expr.replace(
+      /\b(SUM|SOMA|AVG|MEDIA|MÉDIA|MIN|MAX|COUNT|CONTAR)\(([^()]+)\)/gi,
+      (_, fnName, argsStr) => String(evaluateAggregate(fnName, argsStr, visited)),
+    );
+
+    // 2. Substitute individual cell references
+    let sawCycle = false;
     const replaced = expr.replace(/\b([A-J]\d{1,2})\b/gi, (_, cellId) => {
-      const val = Number(evaluateCell(cellId.toUpperCase(), new Set(visited)));
-      return Number.isFinite(val) ? String(val) : '0';
+      const ev = evaluateCell(cellId.toUpperCase(), new Set(visited));
+      if (ev === '#CYCLE') {
+        sawCycle = true;
+        return '0';
+      }
+      const n = parseNumericValue(ev);
+      return n !== null ? String(n) : '0';
     });
+    if (sawCycle) return '#CYCLE';
+
     if (!/^[0-9+\-*/().\s]+$/.test(replaced)) {
       return '#ERR';
     }
     try {
       const out = Function(`"use strict"; return (${replaced});`)();
-      return Number.isFinite(out) ? String(Number(out.toFixed(4))) : '#ERR';
+      if (!Number.isFinite(out)) return '#ERR';
+      return String(Number(out.toFixed(4)));
     } catch {
       return '#ERR';
     }
   }
 
-  // ================= DOCS HELPERS =================
+  // ================= DOCS & STATUSBAR HELPERS =================
   function getDocPlainParagraphs() {
     const paper = st.root?.querySelector('#off-doc-paper');
     if (!paper) return [''];
@@ -145,13 +196,23 @@
     return text.split(/\r?\n/);
   }
 
-  function updateDocStats() {
-    const paper = st.root?.querySelector('#off-doc-paper');
+  function updateStatusBar() {
     const stat = st.root?.querySelector('#off-status-left');
-    if (!paper || !stat || st.activeTab !== 'docs') return;
-    const text = (paper.innerText || '').trim();
-    const words = text ? text.split(/\s+/).length : 0;
-    stat.textContent = `Docs · ${words} palavras · ${text.length} caracteres`;
+    if (!stat) return;
+    if (st.activeTab === 'docs') {
+      const paper = st.root?.querySelector('#off-doc-paper');
+      const text = (paper?.innerText || '').trim();
+      const words = text ? text.split(/\s+/).length : 0;
+      stat.textContent = `Docs · ${words} palavras · ${text.length} caracteres`;
+    } else if (st.activeTab === 'sheets') {
+      const filled = Object.values(st.sheetRaw).filter((v) => String(v || '').trim() !== '').length;
+      const val = evaluateCell(st.selectedCell, new Set());
+      stat.textContent = `Planilhas · Célula ${st.selectedCell} = ${val || '(vazia)'} · ${filled} preenchida(s)`;
+    } else if (st.activeTab === 'slides') {
+      stat.textContent = `Slides · Slide ${st.activeSlideIdx + 1} de ${st.slides.length}`;
+    } else if (st.activeTab === 'pdf') {
+      stat.textContent = `Leitor PDF · ${st.pdfCurrentFile?.name || st.pdfCurrentStoragePath || 'Aguardando arquivo'}`;
+    }
   }
 
   async function triggerBinaryDownload(url, payload, fallbackFileName) {
@@ -195,54 +256,145 @@
     for (const id of ['docs', 'sheets', 'slides', 'pdf']) {
       st.root?.querySelector(`#off-pane-${id}`)?.classList.toggle('is-hidden', id !== tab);
     }
-    if (tab === 'docs') updateDocStats();
-    if (tab === 'sheets') renderSheetGrid();
+    if (tab === 'sheets') ensureSheetGridAndRefresh();
     if (tab === 'slides') renderSlidesUi();
+    updateStatusBar();
   }
 
-  function renderSheetGrid() {
+  function focusSheetCell(key) {
+    const inp = st.root?.querySelector(`#off-sheet-table input.cell-inp[data-cell="${key}"]`);
+    if (inp) inp.focus();
+  }
+
+  function refreshSheetDisplay() {
     const table = st.root?.querySelector('#off-sheet-table');
     if (!table) return;
-
-    let head = '<thead><tr><th class="row-hdr">#</th>';
-    for (let c = 0; c < SHEET_COLS; c++) head += `<th>${colLetter(c)}</th>`;
-    head += '</tr></thead>';
-
-    let body = '<tbody>';
-    for (let r = 1; r <= SHEET_ROWS; r++) {
-      body += `<tr><th class="row-hdr">${r}</th>`;
-      for (let c = 0; c < SHEET_COLS; c++) {
-        const key = `${colLetter(c)}${r}`;
-        const display = evaluateCell(key, new Set());
-        body += `<td><input type="text" class="cell-inp" data-cell="${key}" value="${escapeHtml(display)}" /></td>`;
+    const activeEl = document.activeElement;
+    table.querySelectorAll('input.cell-inp').forEach((inp) => {
+      const key = inp.dataset.cell;
+      inp.classList.toggle('is-selected', key === st.selectedCell);
+      if (inp !== activeEl) {
+        inp.value = evaluateCell(key, new Set());
       }
-      body += '</tr>';
-    }
-    body += '</tbody>';
-    table.innerHTML = head + body;
-
+    });
     const formulaRef = st.root.querySelector('#off-formula-ref');
     const formulaInp = st.root.querySelector('#off-formula-input');
     if (formulaRef) formulaRef.textContent = st.selectedCell;
-    if (formulaInp) formulaInp.value = st.sheetRaw[st.selectedCell] ?? '';
+    if (formulaInp && document.activeElement !== formulaInp) {
+      formulaInp.value = st.sheetRaw[st.selectedCell] ?? '';
+    }
+    updateStatusBar();
+  }
 
-    table.querySelectorAll('input.cell-inp').forEach((inp) => {
-      const key = inp.dataset.cell;
-      inp.addEventListener('focus', () => {
-        st.selectedCell = key;
-        inp.value = st.sheetRaw[key] ?? '';
-        if (formulaRef) formulaRef.textContent = key;
-        if (formulaInp) formulaInp.value = st.sheetRaw[key] ?? '';
+  function ensureSheetGridAndRefresh() {
+    const table = st.root?.querySelector('#off-sheet-table');
+    if (!table) return;
+    if (!st.sheetBuilt || table.querySelectorAll('input.cell-inp').length === 0) {
+      let head = '<thead><tr><th class="row-hdr">#</th>';
+      for (let c = 0; c < SHEET_COLS; c++) head += `<th>${colLetter(c)}</th>`;
+      head += '</tr></thead>';
+
+      let body = '<tbody>';
+      for (let r = 1; r <= SHEET_ROWS; r++) {
+        body += `<tr><th class="row-hdr">${r}</th>`;
+        for (let c = 0; c < SHEET_COLS; c++) {
+          const key = `${colLetter(c)}${r}`;
+          body += `<td><input type="text" class="cell-inp" data-cell="${key}" data-col="${c}" data-row="${r}" /></td>`;
+        }
+        body += '</tr>';
+      }
+      body += '</tbody>';
+      table.innerHTML = head + body;
+      st.sheetBuilt = true;
+
+      table.querySelectorAll('input.cell-inp').forEach((inp) => {
+        const key = inp.dataset.cell;
+        const col = Number(inp.dataset.col);
+        const row = Number(inp.dataset.row);
+        let originalBeforeFocus = '';
+
+        inp.addEventListener('focus', () => {
+          st.selectedCell = key;
+          originalBeforeFocus = st.sheetRaw[key] ?? '';
+          inp.value = originalBeforeFocus;
+          refreshSheetDisplay();
+        });
+
+        inp.addEventListener('input', () => {
+          st.sheetRaw[key] = inp.value;
+          const formulaInp = st.root?.querySelector('#off-formula-input');
+          if (formulaInp) formulaInp.value = inp.value;
+          // Live update dependent cells without disturbing current input!
+          refreshSheetDisplay();
+        });
+
+        inp.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            st.sheetRaw[key] = inp.value;
+            const nextRow = Math.min(SHEET_ROWS, row + (ev.shiftKey ? -1 : 1));
+            focusSheetCell(`${colLetter(col)}${Math.max(1, nextRow)}`);
+          } else if (ev.key === 'Escape') {
+            ev.preventDefault();
+            st.sheetRaw[key] = originalBeforeFocus;
+            inp.value = originalBeforeFocus;
+            inp.blur();
+          } else if (ev.key === 'ArrowDown' && ev.altKey) {
+            ev.preventDefault();
+            focusSheetCell(`${colLetter(col)}${Math.min(SHEET_ROWS, row + 1)}`);
+          } else if (ev.key === 'ArrowUp' && ev.altKey) {
+            ev.preventDefault();
+            focusSheetCell(`${colLetter(col)}${Math.max(1, row - 1)}`);
+          }
+        });
+
+        inp.addEventListener('blur', () => {
+          st.sheetRaw[key] = inp.value;
+          // Update evaluated value cleanly in place (NEVER rebuild table DOM!)
+          inp.value = evaluateCell(key, new Set());
+          refreshSheetDisplay();
+        });
       });
-      inp.addEventListener('input', () => {
-        st.sheetRaw[key] = inp.value;
-        if (formulaInp) formulaInp.value = inp.value;
-      });
-      inp.addEventListener('blur', () => {
-        st.sheetRaw[key] = inp.value;
-        renderSheetGrid();
-      });
-    });
+    }
+
+    refreshSheetDisplay();
+  }
+
+  function parseCsvIntoSheet(csvText) {
+    const next = {};
+    const lines = String(csvText || '').split(/\r?\n/);
+    for (let r = 0; r < Math.min(SHEET_ROWS, lines.length); r++) {
+      const line = lines[r];
+      if (!line) continue;
+      const cells = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            cur += '"';
+            i += 1;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if ((ch === ',' || ch === ';') && !inQuotes) {
+          cells.push(cur);
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      cells.push(cur);
+      for (let c = 0; c < Math.min(SHEET_COLS, cells.length); c++) {
+        const val = cells[c].trim();
+        if (val !== '') {
+          next[`${colLetter(c)}${r + 1}`] = val;
+        }
+      }
+    }
+    st.sheetRaw = next;
+    ensureSheetGridAndRefresh();
   }
 
   function renderSlidesUi() {
@@ -274,11 +426,25 @@
     });
 
     preview.style.setProperty('--sl-accent', cur.accent);
-    preview.innerHTML = `<h2>${escapeHtml(cur.title || 'Slide')}</h2><pre>${escapeHtml(cur.body || '')}</pre>`;
+    preview.innerHTML = `
+      <h2>${escapeHtml(cur.title || 'Slide')}</h2>
+      <pre>${escapeHtml(cur.body || '')}</pre>
+      <div style="margin-top:auto;padding-top:12px;font-size:11px;color:#8ea696;display:flex;justify-content:space-between;width:100%">
+        <span>Slide ${st.activeSlideIdx + 1} / ${st.slides.length}</span>
+        <span>← → ou clique para navegar na apresentação</span>
+      </div>
+    `;
 
     if (titleInp && document.activeElement !== titleInp) titleInp.value = cur.title;
     if (bodyInp && document.activeElement !== bodyInp) bodyInp.value = cur.body;
     if (accentSel) accentSel.value = cur.accent;
+    updateStatusBar();
+  }
+
+  function stepSlide(delta) {
+    if (st.slides.length <= 1) return;
+    st.activeSlideIdx = Math.max(0, Math.min(st.slides.length - 1, st.activeSlideIdx + delta));
+    renderSlidesUi();
   }
 
   // ================= OPEN EXTERNAL FILE FROM EXPLORER =================
@@ -294,6 +460,23 @@
       const label = st.root?.querySelector('#off-pdf-name');
       if (frame) frame.src = `/api/storage/file?path=${encodeURIComponent(entry.relativePath)}&inline=1`;
       if (label) label.textContent = `OS://storage/${entry.relativePath}`;
+      updateStatusBar();
+      return;
+    }
+
+    if (entry.ext === '.csv') {
+      switchTab('sheets');
+      try {
+        const res = await fetch(`/api/storage/file?path=${encodeURIComponent(entry.relativePath)}&inline=1`);
+        const text = await res.text();
+        st.sheetTitle = entry.name.replace(/\.csv$/i, '');
+        const t = st.root?.querySelector('#off-sheet-title');
+        if (t) t.value = st.sheetTitle;
+        parseCsvIntoSheet(text);
+        showToast(`Importado .csv: ${entry.name}`);
+      } catch {
+        showToast('Falha ao abrir .csv.', true);
+      }
       return;
     }
 
@@ -316,7 +499,7 @@
             .map((p) => `<p>${escapeHtml(p) || '&nbsp;'}</p>`)
             .join('');
         }
-        updateDocStats();
+        updateStatusBar();
         showToast(`Importado .docx: ${entry.name}`);
       } catch (err) {
         showToast(err.message || 'Erro ao importar .docx.', true);
@@ -335,14 +518,14 @@
         const paper = st.root?.querySelector('#off-doc-paper');
         if (titleEl) titleEl.value = st.docTitle;
         if (paper) paper.innerHTML = json.html || `<p>${escapeHtml(json.text || '')}</p>`;
-        updateDocStats();
+        updateStatusBar();
       } else if (entry.ext === '.csheet') {
         switchTab('sheets');
         st.sheetTitle = json.title || entry.name;
         st.sheetRaw = json.cells || {};
         const t = st.root?.querySelector('#off-sheet-title');
         if (t) t.value = st.sheetTitle;
-        renderSheetGrid();
+        ensureSheetGridAndRefresh();
       } else if (entry.ext === '.cslide') {
         switchTab('slides');
         st.slidesTitle = json.title || entry.name;
@@ -361,6 +544,7 @@
   // ================= WINDOW MOUNTING =================
   function mountOfficeWindow(container) {
     st.root = container;
+    st.sheetBuilt = false;
 
     container.innerHTML = `
       <div class="off-shell">
@@ -381,6 +565,7 @@
             <button type="button" class="off-fmt-btn" data-exec="bold" title="Negrito"><b>B</b></button>
             <button type="button" class="off-fmt-btn" data-exec="italic" title="Itálico"><i>I</i></button>
             <button type="button" class="off-fmt-btn" data-exec="underline" title="Sublinhado"><u>U</u></button>
+            <button type="button" class="off-fmt-btn" data-exec="formatBlock" data-exec-val="H2" title="Subtítulo H2">H2</button>
             <button type="button" class="off-fmt-btn" data-exec="insertUnorderedList" title="Lista">• Lista</button>
             <button type="button" class="btn btn--primary btn--sm" id="off-doc-save">💾 Salvar OS</button>
             <input type="file" id="off-docx-import-inp" accept=".docx" class="is-hidden" />
@@ -401,14 +586,16 @@
           <div class="off-ribbon">
             <input type="text" class="off-title-input" id="off-sheet-title" value="${escapeHtml(st.sheetTitle)}" placeholder="Nome da planilha" />
             <button type="button" class="btn btn--primary btn--sm" id="off-sheet-save">💾 Salvar OS</button>
+            <input type="file" id="off-csv-import-inp" accept=".csv,.txt" class="is-hidden" />
+            <button type="button" class="btn btn--sm" id="off-sheet-imp-csv">📥 Importar .csv</button>
             <button type="button" class="btn btn--sm" id="off-sheet-csv">📤 Exportar .csv</button>
             <button type="button" class="btn btn--pqc btn--sm" id="off-sheet-pdf">📕 Exportar .pdf</button>
-            <span style="font-size:10px;color:#8ea696">Fórmulas: =SUM(A1:A5), =AVG(...), =MIN(...), =MAX(...), =A1+B1</span>
+            <span style="font-size:10px;color:#8ea696">Fórmulas: =SUM/SOMA(A1:A5), =AVG/MEDIA(...), =MIN, =MAX, =COUNT, =A1+B1</span>
           </div>
           <div class="off-formula-bar">
             <strong style="color:#54d930" id="off-formula-ref">A1</strong>
             <span>fx</span>
-            <input type="text" class="off-title-input" id="off-formula-input" style="flex:1" placeholder="Valor ou fórmula (ex: =SUM(A1:A4))" />
+            <input type="text" class="off-title-input" id="off-formula-input" style="flex:1" placeholder="Valor ou fórmula (ex: =SOMA(A1:A4))" />
           </div>
           <div class="off-sheet-wrap">
             <table class="off-sheet" id="off-sheet-table"></table>
@@ -421,14 +608,16 @@
             <input type="text" class="off-title-input" id="off-slides-title" value="${escapeHtml(st.slidesTitle)}" placeholder="Nome do deck" />
             <button type="button" class="btn btn--sm" id="off-sl-add">+ Novo Slide</button>
             <button type="button" class="btn btn--sm" id="off-sl-del">🗑 Remover</button>
-            <button type="button" class="btn btn--primary btn--sm" id="off-sl-present">▶ Apresentar</button>
+            <button type="button" class="btn btn--sm" id="off-sl-prev" title="Slide anterior">◀</button>
+            <button type="button" class="btn btn--sm" id="off-sl-next" title="Próximo slide">▶</button>
+            <button type="button" class="btn btn--primary btn--sm" id="off-sl-present">🖥 Apresentar</button>
             <button type="button" class="btn btn--sm" id="off-sl-save">💾 Salvar OS</button>
             <button type="button" class="btn btn--pqc btn--sm" id="off-sl-pdf">📕 Exportar .pdf</button>
           </div>
           <div class="off-slides-layout">
             <div class="off-slide-thumbs" id="off-slide-thumbs"></div>
             <div class="off-slide-editor">
-              <div class="off-slide-canvas" id="off-slide-canvas"></div>
+              <div class="off-slide-canvas" id="off-slide-canvas" tabindex="0"></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
                 <input type="text" class="off-title-input" id="off-sl-item-title" style="flex:1" placeholder="Título do slide" />
                 <select class="off-title-input" id="off-sl-item-accent" style="min-width:120px">
@@ -470,15 +659,24 @@
       OS.openExplorer?.('Documentos');
     });
 
-    // Docs events
+    // Docs events — prevent mousedown focus theft so text selection stays intact for execCommand!
     container.querySelectorAll('[data-exec]').forEach((btn) => {
+      btn.addEventListener('mousedown', (ev) => {
+        ev.preventDefault();
+      });
       btn.addEventListener('click', () => {
-        document.execCommand(btn.dataset.exec, false);
-        container.querySelector('#off-doc-paper')?.focus();
+        const paper = container.querySelector('#off-doc-paper');
+        paper?.focus();
+        document.execCommand(btn.dataset.exec, false, btn.dataset.execVal || null);
+        updateStatusBar();
       });
     });
 
-    container.querySelector('#off-doc-paper')?.addEventListener('input', updateDocStats);
+    container.querySelector('#off-doc-title')?.addEventListener('input', (ev) => {
+      st.docTitle = ev.target.value;
+    });
+
+    container.querySelector('#off-doc-paper')?.addEventListener('input', updateStatusBar);
 
     container.querySelector('#off-doc-save')?.addEventListener('click', async () => {
       st.docTitle = container.querySelector('#off-doc-title')?.value?.trim() || 'Documento';
@@ -514,7 +712,7 @@
         container.querySelector('#off-doc-paper').innerHTML = (data.paragraphs || [])
           .map((p) => `<p>${escapeHtml(p) || '&nbsp;'}</p>`)
           .join('');
-        updateDocStats();
+        updateStatusBar();
         showToast(`📥 Importado: ${file.name}`);
       } catch (err) {
         showToast(err.message || 'Falha ao importar .docx.', true);
@@ -527,7 +725,6 @@
       const paragraphs = getDocPlainParagraphs();
       const slug = safeSlug(st.docTitle, 'documento');
       try {
-        // Also archive a copy in OS storage Documentos/
         await fetch('/api/office/export/docx', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -559,10 +756,16 @@
 
     // Sheets events
     const formulaInp = container.querySelector('#off-formula-input');
+    formulaInp?.addEventListener('input', () => {
+      st.sheetRaw[st.selectedCell] = formulaInp.value;
+      refreshSheetDisplay();
+    });
     formulaInp?.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter') {
+        ev.preventDefault();
         st.sheetRaw[st.selectedCell] = formulaInp.value;
-        renderSheetGrid();
+        refreshSheetDisplay();
+        focusSheetCell(st.selectedCell);
       }
     });
 
@@ -577,7 +780,25 @@
       }
     });
 
+    const csvInp = container.querySelector('#off-csv-import-inp');
+    container.querySelector('#off-sheet-imp-csv')?.addEventListener('click', () => csvInp?.click());
+    csvInp?.addEventListener('change', async (ev) => {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        st.sheetTitle = file.name.replace(/\.[^.]+$/, '');
+        container.querySelector('#off-sheet-title').value = st.sheetTitle;
+        parseCsvIntoSheet(text);
+        showToast(`📥 CSV importado: ${file.name}`);
+      } catch {
+        showToast('Falha ao ler arquivo .csv.', true);
+      }
+      ev.target.value = '';
+    });
+
     container.querySelector('#off-sheet-csv')?.addEventListener('click', () => {
+      st.sheetTitle = container.querySelector('#off-sheet-title')?.value?.trim() || 'Planilha';
       const rows = [];
       for (let r = 1; r <= SHEET_ROWS; r++) {
         const cols = [];
@@ -591,8 +812,11 @@
       const a = document.createElement('a');
       a.href = u;
       a.download = `${safeSlug(st.sheetTitle, 'planilha')}.csv`;
+      document.body.appendChild(a);
       a.click();
+      a.remove();
       setTimeout(() => URL.revokeObjectURL(u), 1500);
+      showToast(`📤 Exportado ${safeSlug(st.sheetTitle, 'planilha')}.csv`);
     });
 
     container.querySelector('#off-sheet-pdf')?.addEventListener('click', async () => {
@@ -629,6 +853,31 @@
       renderSlidesUi();
     });
 
+    container.querySelector('#off-sl-prev')?.addEventListener('click', () => stepSlide(-1));
+    container.querySelector('#off-sl-next')?.addEventListener('click', () => stepSlide(1));
+
+    const slideCanvas = container.querySelector('#off-slide-canvas');
+    slideCanvas?.addEventListener('click', () => {
+      if (document.fullscreenElement === slideCanvas) {
+        stepSlide(1);
+      }
+    });
+
+    if (!st.slidesKeyBound) {
+      st.slidesKeyBound = true;
+      window.addEventListener('keydown', (ev) => {
+        const canvas = st.root?.querySelector('#off-slide-canvas');
+        if (!canvas || document.fullscreenElement !== canvas) return;
+        if (ev.key === 'ArrowRight' || ev.key === ' ' || ev.key === 'PageDown') {
+          ev.preventDefault();
+          stepSlide(1);
+        } else if (ev.key === 'ArrowLeft' || ev.key === 'PageUp') {
+          ev.preventDefault();
+          stepSlide(-1);
+        }
+      });
+    }
+
     container.querySelector('#off-sl-item-title')?.addEventListener('input', (ev) => {
       if (st.slides[st.activeSlideIdx]) {
         st.slides[st.activeSlideIdx].title = ev.target.value;
@@ -653,6 +902,7 @@
       if (el && el.requestFullscreen) {
         try {
           await el.requestFullscreen();
+          el.focus();
         } catch {}
       }
     });
@@ -695,6 +945,7 @@
       st.pdfCurrentStoragePath = null;
       container.querySelector('#off-pdf-frame').src = st.pdfObjectUrl;
       container.querySelector('#off-pdf-name').textContent = file.name;
+      updateStatusBar();
       ev.target.value = '';
     });
 
@@ -725,14 +976,14 @@
           .split(/\r?\n/)
           .map((l) => `<p>${escapeHtml(l) || '&nbsp;'}</p>`)
           .join('');
-        updateDocStats();
+        updateStatusBar();
         showToast(`Texto extraído (${data.pageCount} pág.) para Documentos!`);
       } catch (err) {
         showToast(err.message || 'Erro ao extrair texto do PDF.', true);
       }
     });
 
-    updateDocStats();
+    updateStatusBar();
   }
 
   function openOfficeApp() {

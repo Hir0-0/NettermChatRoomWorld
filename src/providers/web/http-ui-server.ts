@@ -77,10 +77,15 @@ const MIME_TYPES: Record<string, string> = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.json': 'application/json; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.data': 'application/octet-stream',
+  '.zip': 'application/zip',
 };
 
 // 38 MiB accommodates 25 MiB binary files even when base64-encoded inside JSON (~33.4 MiB)
 const MAX_API_BODY_BYTES = 38 * 1024 * 1024;
+// Ephemeral RAM-only ROM buffer limit (64 MiB covers all GBA, SNES & classic Arcade ROMs)
+const MAX_EMULATOR_ROM_BYTES = 64 * 1024 * 1024;
 
 function sendJson(res: http.ServerResponse, status: number, payload: unknown): void {
   const body = JSON.stringify(payload);
@@ -141,6 +146,7 @@ export class HttpUiServer {
   private readonly port: number;
   private server: http.Server | null = null;
   private boundPort = 0;
+  private activeEmulatorRom: { token: string; fileName: string; data: Buffer } | null = null;
   private readonly sseClients = new Set<http.ServerResponse>();
   private readonly bombermanSseClients = new Set<http.ServerResponse>();
   private readonly padSseClients = new Set<http.ServerResponse>();
@@ -1330,6 +1336,81 @@ export class HttpUiServer {
         }
         const saves = await this.emulatorSaveStore.listSaveStates(gameKey!);
         sendJson(res, 200, { ok: true, saves });
+        return;
+      }
+
+      // Ephemeral RAM-only ROM streaming endpoint (zero permanent disk writes; preserves exact filename/extension for EmulatorJS cores)
+      if (method === 'POST' && pathname === '/api/emulators/rom-session') {
+        const rawRom = await readRawBody(req, MAX_EMULATOR_ROM_BYTES);
+        if (rawRom.length === 0) {
+          sendJson(res, 400, { ok: false, error: 'Arquivo de ROM vazio.' });
+          return;
+        }
+        const rawNameHeader = req.headers['x-rom-filename'];
+        const rawName =
+          typeof rawNameHeader === 'string'
+            ? rawNameHeader
+            : Array.isArray(rawNameHeader)
+              ? rawNameHeader[0] ?? 'game.rom'
+              : urlObj.searchParams.get('name') ?? 'game.rom';
+        let decodedName = rawName;
+        try {
+          decodedName = decodeURIComponent(rawName);
+        } catch {}
+        const safeFileName =
+          path
+            .basename(decodedName)
+            .replace(/[^a-zA-Z0-9._ -]+/g, '_')
+            .trim()
+            .slice(0, 120) || 'game.rom';
+        const token = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+        this.activeEmulatorRom = { token, fileName: safeFileName, data: rawRom };
+        sendJson(res, 200, {
+          ok: true,
+          token,
+          fileName: safeFileName,
+          sizeBytes: rawRom.length,
+          romUrl: `/api/emulators/rom-session/${encodeURIComponent(token)}/${encodeURIComponent(safeFileName)}`,
+        });
+        return;
+      }
+
+      if (method === 'GET' && pathname.startsWith('/api/emulators/rom-session/')) {
+        const parts = pathname.slice('/api/emulators/rom-session/'.length).split('/').filter(Boolean);
+        const token = parts[0] ? decodeURIComponent(parts[0]) : '';
+        if (!this.activeEmulatorRom || this.activeEmulatorRom.token !== token) {
+          sendJson(res, 404, { ok: false, error: 'Sessao de ROM expirada. Selecione a ROM novamente.' });
+          return;
+        }
+        const buf = this.activeEmulatorRom.data;
+        const rangeHeader = req.headers.range;
+        if (typeof rangeHeader === 'string' && rangeHeader.startsWith('bytes=')) {
+          const [startStr, endStr] = rangeHeader.slice('bytes='.length).split('-');
+          const start = Math.max(0, Number.parseInt(startStr || '0', 10) || 0);
+          const end = Math.min(
+            buf.length - 1,
+            endStr ? Number.parseInt(endStr, 10) || buf.length - 1 : buf.length - 1,
+          );
+          if (start <= end && start < buf.length) {
+            const slice = buf.subarray(start, end + 1);
+            res.writeHead(206, {
+              'Content-Type': 'application/octet-stream',
+              'Content-Range': `bytes ${start}-${end}/${buf.length}`,
+              'Accept-Ranges': 'bytes',
+              'Content-Length': String(slice.length),
+              'Cache-Control': 'no-store',
+            });
+            res.end(slice);
+            return;
+          }
+        }
+        res.writeHead(200, {
+          'Content-Type': 'application/octet-stream',
+          'Accept-Ranges': 'bytes',
+          'Content-Length': String(buf.length),
+          'Cache-Control': 'no-store',
+        });
+        res.end(buf);
         return;
       }
 

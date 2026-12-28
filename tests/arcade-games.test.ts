@@ -299,4 +299,48 @@ describe('Stage 5 (v2) — 6 Native Multiplayer/Co-op Arcade Games + /pad & Game
       expect(r.status).toBe(200);
     }
   });
+
+  it('9. Regression checks: P2 human takeover, Tetris DAS/ghostY, Snake Boost, and Pac-Man Dash', () => {
+    // Bubble Bobble: grounded at y=11 and P2 human takeover disables Bot
+    const bb = new BubbleBobbleEngine();
+    bb.reset({ botEnabled: true });
+    bb.start();
+    const bb0 = bb.getSnapshot() as { players: Array<{ y: number; isBot: boolean }> };
+    expect(bb0.players[0]!.y).toBe(11);
+    expect(bb0.players[1]!.isBot).toBe(true);
+    bb.setInput({ slot: 1, button: 'left', pressed: true });
+    const bb1 = bb.getSnapshot() as { players: Array<{ isBot: boolean }> };
+    expect(bb1.players[1]!.isBot).toBe(false);
+
+    // Tetris: DAS hold-repeat moves piece continuously while right is held & ghostY >= y
+    const tet = new TetrisVsEngine();
+    tet.reset({ botEnabled: true, seed: 9001 });
+    tet.start();
+    tet.setInput({ slot: 0, button: 'right', pressed: true });
+    const t0 = (tet.getSnapshot() as { boards: Array<{ piece: { x: number; y: number; ghostY: number } }> }).boards[0]!;
+    expect(t0.piece.ghostY).toBeGreaterThanOrEqual(t0.piece.y);
+    for (let i = 0; i < 8; i++) tet.step(40);
+    const t1 = (tet.getSnapshot() as { boards: Array<{ piece: { x: number } }> }).boards[0]!;
+    expect(t1.piece.x).toBeGreaterThan(t0.piece.x);
+
+    // Snake MP: holding A (Boost) advances faster than normal step interval
+    const sn = new SnakeMpEngine();
+    sn.reset({ botEnabled: false, seed: 42 });
+    sn.start();
+    const sStart = (sn.getSnapshot() as { snakes: Array<{ segments: Array<{ x: number }> }> }).snakes[0]!.segments[0]!.x;
+    sn.setInput({ slot: 0, button: 'A', pressed: true });
+    sn.step(80); // 80ms >= BOOST_STEP_MS (75ms) < BASE_STEP_MS (120ms)
+    const sAfterBoost = (sn.getSnapshot() as { snakes: Array<{ segments: Array<{ x: number }> }> }).snakes[0]!.segments[0]!.x;
+    expect(sAfterBoost).toBe(sStart + 1);
+
+    // Pac-Man Co-op: DASH (A) accelerates hero step interval
+    const pac = new PacmanCoopEngine();
+    pac.reset({ botEnabled: true });
+    pac.start();
+    const pStart = (pac.getSnapshot() as { heroes: Array<{ x: number }> }).heroes[0]!.x;
+    pac.setInput({ slot: 0, button: 'A', pressed: true });
+    pac.step(95); // 95ms >= dash interval (90ms) < normal (145ms)
+    const pAfterDash = (pac.getSnapshot() as { heroes: Array<{ x: number }> }).heroes[0]!.x;
+    expect(pAfterDash).toBe(pStart + 1);
+  });
 });

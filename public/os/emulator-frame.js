@@ -1,9 +1,12 @@
 /**
  * Isolated EmulatorJS WebAssembly Runtime Frame.
  *
- * Receives local ROM ArrayBuffer via postMessage (no permanent upload required),
- * boots EmulatorJS (gba | snes | arcade), bridges Universal Mobile /pad & Gamepad API inputs,
- * and exchanges binary Save States with the parent Arcade Hub for server persistence.
+ * Fixes applied:
+ *  - Accepts real same-origin ephemeral RAM ROM URL preserving exact filename/extension (.gba/.sfc/.smc/.zip)
+ *    with fallback to a named File object (never an extensionless blob URL).
+ *  - Removes incomplete EJS_defaultControls override that crashed EmulatorJS v4 setupKeys().
+ *  - Sets EJS_startOnLoaded = false and EJS_threads = false so iframe autoplay/SAB policies never freeze boot.
+ *  - Captures runtime errors and waits for EmulatorJS DOM mount / EJS_ready before hiding loading overlay.
  */
 (function () {
   'use strict';
@@ -40,6 +43,7 @@
 
   let booted = false;
   let romObjectUrl = null;
+  let mountObserver = null;
 
   function postParent(payload, transfer) {
     try {
@@ -77,7 +81,7 @@
       }
     } catch {}
 
-    // 2. KeyboardEvent fallback bound to EJS_defaultControls
+    // 2. KeyboardEvent fallback
     const spec = BUTTON_TO_KEY[button];
     if (!spec) return;
     const ev = new KeyboardEvent(pressed ? 'keydown' : 'keyup', {
@@ -92,13 +96,33 @@
     document.dispatchEvent(ev);
   }
 
+  function watchStageForMount() {
+    const stage = document.getElementById('ejs-stage');
+    if (!stage) return;
+    if (mountObserver) {
+      try {
+        mountObserver.disconnect();
+      } catch {}
+    }
+    mountObserver = new MutationObserver(() => {
+      if (stage.querySelector('canvas, .ejs_start_button, .ejs_parent')) {
+        setIdleMessage('', '', true);
+        try {
+          mountObserver.disconnect();
+        } catch {}
+      }
+    });
+    mountObserver.observe(stage, { childList: true, subtree: true });
+  }
+
   function bootEmulator(msg) {
     if (booted) return;
     booted = true;
 
-    const core = msg.core || 'snes';
-    const gameTitle = msg.gameTitle || 'ROM Local';
-    const loaderBase = msg.loaderBase || 'https://cdn.emulatorjs.org/stable/data/';
+    const core = msg.core || 'gba';
+    const fileName = msg.fileName || `${msg.gameTitle || 'rom'}.${core === 'gba' ? 'gba' : core === 'snes' ? 'sfc' : 'zip'}`;
+    const gameTitle = msg.gameTitle || fileName.replace(/\.[^.]+$/, '');
+    const loaderBase = (msg.loaderBase || 'https://cdn.emulatorjs.org/stable/data/').replace(/\/+$/, '') + '/';
     setCrt(msg.crtEnabled !== false);
 
     if (romObjectUrl) {
@@ -106,21 +130,33 @@
       romObjectUrl = null;
     }
 
-    const blob = new Blob([msg.romBuffer], { type: 'application/octet-stream' });
-    romObjectUrl = URL.createObjectURL(blob);
+    // Prefer same-origin RAM session URL (preserves exact filename & extension for mGBA/Snes9x/FBNeo)
+    let gameUrl = '';
+    if (typeof msg.romUrl === 'string' && msg.romUrl.trim()) {
+      gameUrl = msg.romUrl.trim();
+    } else if (msg.romBuffer) {
+      // Fallback: named File object (preserves .name extension in EmulatorJS v4)
+      const romFile = new File([msg.romBuffer], fileName, { type: 'application/octet-stream' });
+      gameUrl = romFile;
+    } else {
+      setIdleMessage('ERRO AO CARREGAR ROM', 'Nenhum dado de ROM foi recebido.', false);
+      postParent({ type: 'ejs:error', message: 'Buffer/URL da ROM ausente.' });
+      return;
+    }
 
     setIdleMessage(
       `CARREGANDO NÚCLEO ${String(core).toUpperCase()}...`,
-      `Inicializando WebAssembly para "${gameTitle}"...`,
+      `Preparando "${fileName}" via WebAssembly (${loaderBase.startsWith('/') ? 'local' : 'CDN'})...`,
       false,
     );
 
     window.EJS_player = '#ejs-stage';
     window.EJS_core = core;
     window.EJS_gameName = gameTitle;
-    window.EJS_gameUrl = romObjectUrl;
+    window.EJS_gameUrl = gameUrl;
     window.EJS_pathtodata = loaderBase;
-    window.EJS_startOnLoaded = true;
+    window.EJS_startOnLoaded = false; // Avoid iframe AudioContext autoplay freeze; user clicks Play cleanly
+    window.EJS_threads = false; // Works reliably without SharedArrayBuffer COOP/COEP headers
     window.EJS_color = '#54D930';
     window.EJS_backgroundColor = '#050806';
     window.EJS_AdUrl = '';
@@ -136,29 +172,18 @@
       gamepad: true,
       cheat: false,
       volume: true,
-      saveSavFiles: false,
-      loadSavFiles: false,
+      saveSavFiles: true,
+      loadSavFiles: true,
       quickSave: false,
       quickLoad: false,
       screenshot: true,
       cacheManager: false,
     };
 
-    window.EJS_defaultControls = {
-      0: {
-        0: { value: 'z', value2: 'BUTTON_2' },
-        1: { value: 'a', value2: 'BUTTON_4' },
-        2: { value: 'v', value2: 'SELECT' },
-        3: { value: 'enter', value2: 'START' },
-        4: { value: 'up arrow', value2: 'DPAD_UP' },
-        5: { value: 'down arrow', value2: 'DPAD_DOWN' },
-        6: { value: 'left arrow', value2: 'DPAD_LEFT' },
-        7: { value: 'right arrow', value2: 'DPAD_RIGHT' },
-        8: { value: 'x', value2: 'BUTTON_1' },
-        9: { value: 's', value2: 'BUTTON_3' },
-        10: { value: 'q', value2: 'LEFT_TOP_SHOULDER' },
-        11: { value: 'e', value2: 'RIGHT_TOP_SHOULDER' },
-      },
+    // NOTE: Do NOT set a partial window.EJS_defaultControls (missing indices 12..29 crashes EmulatorJS v4!).
+    window.EJS_ready = () => {
+      setIdleMessage('', '', true);
+      postParent({ type: 'ejs:loaded', core, gameTitle });
     };
 
     window.EJS_onGameStart = () => {
@@ -166,18 +191,25 @@
       postParent({ type: 'ejs:ready', core, gameTitle });
     };
 
+    watchStageForMount();
+
     const script = document.createElement('script');
-    script.src = `${loaderBase.replace(/\/+$/, '')}/loader.js`;
+    script.src = `${loaderBase}loader.js`;
     script.async = true;
     script.onload = () => {
-      // Hide idle screen after loader mounts its UI
-      setTimeout(() => setIdleMessage('', '', true), 500);
       postParent({ type: 'ejs:loaded', core, gameTitle });
+      // Safety hide if EmulatorJS mounted its own UI
+      setTimeout(() => {
+        const stage = document.getElementById('ejs-stage');
+        if (stage && stage.children.length > 0) {
+          setIdleMessage('', '', true);
+        }
+      }, 1200);
     };
     script.onerror = () => {
       setIdleMessage(
-        'NÚCLEO WEBASSEMBLY INDISPONÍVEL OFFLINE',
-        `Não foi possível carregar ${script.src}. Verifique o acesso à internet ou coloque os arquivos do EmulatorJS em public/vendor/emulatorjs/.`,
+        'NÚCLEO WEBASSEMBLY INDISPONÍVEL',
+        `Não foi possível carregar ${script.src}. Verifique sua conexão com a internet ou coloque os arquivos do EmulatorJS em public/vendor/emulatorjs/.`,
         false,
       );
       postParent({
@@ -194,7 +226,7 @@
       if (!gm || typeof gm.getState !== 'function') {
         postParent({
           type: 'ejs:error',
-          message: 'Inicie o jogo no emulador antes de gravar um Save State.',
+          message: 'Clique em Play e inicie o jogo antes de gravar um Save State.',
         });
         return;
       }
@@ -225,7 +257,7 @@
       if (!gm || typeof gm.loadState !== 'function') {
         postParent({
           type: 'ejs:error',
-          message: 'Inicie a ROM antes de carregar um Save State.',
+          message: 'Clique em Play e inicie a ROM antes de carregar um Save State.',
         });
         return;
       }
@@ -239,12 +271,19 @@
     }
   }
 
+  window.addEventListener('error', (ev) => {
+    if (!booted) return;
+    const msg = ev?.message || 'Erro interno no núcleo do emulador.';
+    setIdleMessage('ERRO NO EMULADOR WASM', msg, false);
+    postParent({ type: 'ejs:error', message: msg });
+  });
+
   window.addEventListener('message', (ev) => {
     if (ev.origin && ev.origin !== window.location.origin) return;
     const msg = ev.data;
     if (!msg || typeof msg !== 'object') return;
 
-    if (msg.type === 'ejs:boot' && msg.romBuffer) {
+    if (msg.type === 'ejs:boot' && (msg.romUrl || msg.romBuffer)) {
       bootEmulator(msg);
     } else if (msg.type === 'ejs:input') {
       injectVirtualInput(msg.button, Boolean(msg.pressed), msg.slot);
@@ -261,6 +300,11 @@
     if (romObjectUrl) {
       URL.revokeObjectURL(romObjectUrl);
       romObjectUrl = null;
+    }
+    if (mountObserver) {
+      try {
+        mountObserver.disconnect();
+      } catch {}
     }
   });
 

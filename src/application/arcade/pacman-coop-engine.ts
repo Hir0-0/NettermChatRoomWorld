@@ -1,6 +1,13 @@
 /**
  * Pure REA Engine #5: Pac-Man Co-op Local (2 Players or 1P + Bot CPU).
  * Clear all pellets cooperatively across the maze; eat corner power-pellets to chomp ghosts!
+ *
+ * Bugfixes applied:
+ *  - Eliminates ghost pass-through bug by checking collisions BOTH after hero move and after ghost move.
+ *  - Staggered ghost spawn positions + brief respawn invulnerability grace period prevent instant spawn-kills.
+ *  - Ghost anti-reverse prevents awkward back-and-forth jittering in corridors.
+ *  - Lightweight BFS Bot P2 pathfinding seeks the nearest remaining pellet/power-pellet while dodging ghosts.
+ *  - Implemented DASH (A/B) tactical speed burst with cooldown.
  */
 
 import type {
@@ -38,6 +45,13 @@ const DELTAS: Record<Direction, { dx: number; dy: number }> = {
   right: { dx: 1, dy: 0 },
 };
 
+const OPPOSITE: Record<Direction, Direction> = {
+  up: 'down',
+  down: 'up',
+  left: 'right',
+  right: 'left',
+};
+
 interface PacHero {
   slot: 0 | 1;
   color: string;
@@ -46,6 +60,9 @@ interface PacHero {
   y: number;
   dir: Direction;
   wantDir: Direction;
+  dashMs: number;
+  dashCdMs: number;
+  moveAccumMs: number;
   score: number;
 }
 
@@ -65,11 +82,11 @@ export class PacmanCoopEngine implements ArcadeGameEngine {
   private lives = 3;
   private teamScore = 0;
   private frightMs = 0;
+  private invulnMs = 0;
   private headline = 'Pac-Man Co-op — Limpem todas as pastilhas juntos!';
-  private cells: string[] = []; // '#' wall, '.' dot, 'o' power, ' ' empty
+  private cells: string[] = [];
   private heroes: PacHero[] = [];
   private ghosts: PacGhost[] = [];
-  private moveAccumMs = 0;
   private ghostAccumMs = 0;
 
   constructor() {
@@ -88,14 +105,40 @@ export class PacmanCoopEngine implements ArcadeGameEngine {
 
   private resetPositions(): void {
     this.heroes = [
-      { slot: 0, color: '#54D930', isBot: false, x: 1, y: 7, dir: 'right', wantDir: 'right', score: this.heroes[0]?.score ?? 0 },
-      { slot: 1, color: '#05AFF2', isBot: this.botEnabled, x: MAZE_W - 2, y: 7, dir: 'left', wantDir: 'left', score: this.heroes[1]?.score ?? 0 },
+      {
+        slot: 0,
+        color: '#54D930',
+        isBot: false,
+        x: 1,
+        y: 7,
+        dir: 'right',
+        wantDir: 'right',
+        dashMs: 0,
+        dashCdMs: 0,
+        moveAccumMs: 0,
+        score: this.heroes[0]?.score ?? 0,
+      },
+      {
+        slot: 1,
+        color: '#05AFF2',
+        isBot: this.botEnabled,
+        x: MAZE_W - 2,
+        y: 7,
+        dir: 'left',
+        wantDir: 'left',
+        dashMs: 0,
+        dashCdMs: 0,
+        moveAccumMs: 0,
+        score: this.heroes[1]?.score ?? 0,
+      },
     ];
+    // Stagger ghost positions on valid walkable tiles away from immediate row-7 spawn corridor
     this.ghosts = [
-      { id: 1, color: '#F25430', x: 9, y: 7, dir: 'left' },
-      { id: 2, color: '#FF70C5', x: 8, y: 7, dir: 'right' },
-      { id: 3, color: '#F2A03D', x: 10, y: 7, dir: 'up' },
+      { id: 1, color: '#F25430', x: 9, y: 3, dir: 'left' },
+      { id: 2, color: '#FF70C5', x: 8, y: 9, dir: 'right' },
+      { id: 3, color: '#F2A03D', x: 10, y: 9, dir: 'left' },
     ];
+    this.invulnMs = 1200;
   }
 
   reset(options: { readonly botEnabled: boolean; readonly variant?: string; readonly seed?: number }): void {
@@ -105,7 +148,6 @@ export class PacmanCoopEngine implements ArcadeGameEngine {
     this.lives = 3;
     this.teamScore = 0;
     this.frightMs = 0;
-    this.moveAccumMs = 0;
     this.ghostAccumMs = 0;
     this.heroes = [];
     this.buildMaze();
@@ -127,6 +169,19 @@ export class PacmanCoopEngine implements ArcadeGameEngine {
       return;
     }
     if (!input.pressed) return;
+    if (input.slot !== 0 && input.slot !== 1) return;
+    const hero = this.heroes[input.slot];
+    if (!hero) return;
+
+    if (input.button === 'A' || input.button === 'B') {
+      hero.isBot = false;
+      if (hero.dashCdMs <= 0) {
+        hero.dashMs = 650;
+        hero.dashCdMs = 2400;
+      }
+      return;
+    }
+
     if (
       input.button !== 'up' &&
       input.button !== 'down' &&
@@ -135,12 +190,8 @@ export class PacmanCoopEngine implements ArcadeGameEngine {
     ) {
       return;
     }
-    if (input.slot !== 0 && input.slot !== 1) return;
-    const hero = this.heroes[input.slot];
-    if (hero) {
-      hero.isBot = false;
-      hero.wantDir = input.button;
-    }
+    hero.isBot = false;
+    hero.wantDir = input.button;
   }
 
   private isWall(x: number, y: number): boolean {
@@ -153,36 +204,98 @@ export class PacmanCoopEngine implements ArcadeGameEngine {
     const walkable = dirs.filter((d) => !this.isWall(h.x + DELTAS[d].dx, h.y + DELTAS[d].dy));
     if (walkable.length === 0) return h.dir;
 
-    // Prioritize adjacent pellet/power tile while avoiding close non-frightened ghosts
-    let bestDir = walkable[0]!;
-    let bestScore = -Infinity;
+    // Danger avoidance first if a non-frightened ghost is within 2 tiles
+    if (this.frightMs <= 0) {
+      const closeGhost = this.ghosts.find((g) => Math.abs(g.x - h.x) + Math.abs(g.y - h.y) <= 2);
+      if (closeGhost) {
+        let fleeDir = walkable[0]!;
+        let bestDist = -1;
+        for (const d of walkable) {
+          const nx = h.x + DELTAS[d].dx;
+          const ny = h.y + DELTAS[d].dy;
+          const dist = Math.abs(nx - closeGhost.x) + Math.abs(ny - closeGhost.y);
+          if (dist > bestDist) {
+            bestDist = dist;
+            fleeDir = d;
+          }
+        }
+        return fleeDir;
+      }
+    }
+
+    // BFS to nearest remaining pellet/power-pellet so Bot never stalls in empty corridors
+    const visited = new Uint8Array(MAZE_W * MAZE_H);
+    const queue: Array<{ x: number; y: number; firstDir: Direction }> = [];
+    visited[h.y * MAZE_W + h.x] = 1;
+
     for (const d of walkable) {
       const nx = h.x + DELTAS[d].dx;
       const ny = h.y + DELTAS[d].dy;
-      const cell = this.cells[ny * MAZE_W + nx];
-      let score = cell === 'o' ? 40 : cell === '.' ? 20 : 2;
-      if (d === h.dir) score += 3;
-      for (const g of this.ghosts) {
-        const dist = Math.abs(nx - g.x) + Math.abs(ny - g.y);
-        if (this.frightMs > 0) score += dist < 3 ? 25 : 0;
-        else if (dist <= 2) score -= 50;
-      }
-      if (score > bestScore) {
-        bestScore = score;
-        bestDir = d;
+      const idx = ny * MAZE_W + nx;
+      const ch = this.cells[idx];
+      if (ch === 'o' || ch === '.') return d;
+      visited[idx] = 1;
+      queue.push({ x: nx, y: ny, firstDir: d });
+    }
+
+    let head = 0;
+    while (head < queue.length) {
+      const cur = queue[head++]!;
+      for (const d of dirs) {
+        const nx = cur.x + DELTAS[d].dx;
+        const ny = cur.y + DELTAS[d].dy;
+        if (this.isWall(nx, ny)) continue;
+        const idx = ny * MAZE_W + nx;
+        if (visited[idx]) continue;
+        visited[idx] = 1;
+        const ch = this.cells[idx];
+        if (ch === 'o' || ch === '.') return cur.firstDir;
+        queue.push({ x: nx, y: ny, firstDir: cur.firstDir });
       }
     }
-    return bestDir;
+
+    return walkable[0]!;
+  }
+
+  private resolveHeroGhostCollisions(): boolean {
+    for (const h of this.heroes) {
+      for (const g of this.ghosts) {
+        if (h.x === g.x && h.y === g.y) {
+          if (this.frightMs > 0) {
+            g.x = 9;
+            g.y = 7;
+            h.score += 200;
+            this.teamScore += 200;
+          } else if (this.invulnMs <= 0) {
+            this.lives -= 1;
+            if (this.lives <= 0) {
+              this.status = 'game_over';
+              this.headline = `Game Over! Pontuação Co-op: ${this.teamScore}`;
+              return true;
+            }
+            this.resetPositions();
+            this.headline = `Vidas Co-op restantes: ${this.lives}`;
+            return true;
+          }
+        }
+      }
+    }
+    return false;
   }
 
   step(dtMs: number): void {
     if (this.status !== 'playing') return;
     this.frightMs = Math.max(0, this.frightMs - dtMs);
+    this.invulnMs = Math.max(0, this.invulnMs - dtMs);
 
-    this.moveAccumMs += dtMs;
-    if (this.moveAccumMs >= 145) {
-      this.moveAccumMs -= 145;
-      for (const h of this.heroes) {
+    // Move heroes individually (supports DASH burst per hero!)
+    for (const h of this.heroes) {
+      h.dashMs = Math.max(0, h.dashMs - dtMs);
+      h.dashCdMs = Math.max(0, h.dashCdMs - dtMs);
+      h.moveAccumMs += dtMs;
+      const stepInterval = h.dashMs > 0 ? 90 : 145;
+      if (h.moveAccumMs >= stepInterval) {
+        h.moveAccumMs -= stepInterval;
         if (h.isBot) h.wantDir = this.chooseBotDir(h);
         const w = DELTAS[h.wantDir];
         if (!this.isWall(h.x + w.dx, h.y + w.dy)) {
@@ -208,14 +321,20 @@ export class PacmanCoopEngine implements ArcadeGameEngine {
       }
     }
 
+    // Check collisions right after hero move (prevents pass-through!)
+    if (this.resolveHeroGhostCollisions()) return;
+
     this.ghostAccumMs += dtMs;
-    const ghostInterval = this.frightMs > 0 ? 240 : Math.max(130, 195 - this.stage * 10);
+    const ghostInterval = this.frightMs > 0 ? 245 : Math.max(135, 195 - this.stage * 10);
     if (this.ghostAccumMs >= ghostInterval) {
       this.ghostAccumMs -= ghostInterval;
       const dirs: Direction[] = ['up', 'down', 'left', 'right'];
       for (const g of this.ghosts) {
-        const walkable = dirs.filter((d) => !this.isWall(g.x + DELTAS[d].dx, g.y + DELTAS[d].dy));
-        if (walkable.length === 0) continue;
+        const allWalkable = dirs.filter((d) => !this.isWall(g.x + DELTAS[d].dx, g.y + DELTAS[d].dy));
+        if (allWalkable.length === 0) continue;
+        // Avoid instant 180° reversal unless at a dead end
+        const nonReverse = allWalkable.filter((d) => d !== OPPOSITE[g.dir]);
+        const walkable = nonReverse.length > 0 ? nonReverse : allWalkable;
         const target = this.heroes[g.id % this.heroes.length]!;
         let chosen = walkable[0]!;
         let bestMetric = this.frightMs > 0 ? -Infinity : Infinity;
@@ -234,31 +353,9 @@ export class PacmanCoopEngine implements ArcadeGameEngine {
       }
     }
 
-    // Hero-ghost collision check
-    for (const h of this.heroes) {
-      for (const g of this.ghosts) {
-        if (h.x === g.x && h.y === g.y) {
-          if (this.frightMs > 0) {
-            g.x = 9;
-            g.y = 7;
-            h.score += 200;
-            this.teamScore += 200;
-          } else {
-            this.lives -= 1;
-            if (this.lives <= 0) {
-              this.status = 'game_over';
-              this.headline = `Game Over! Pontuação Co-op: ${this.teamScore}`;
-              return;
-            }
-            this.resetPositions();
-            this.headline = `Vidas Co-op restantes: ${this.lives}`;
-            return;
-          }
-        }
-      }
-    }
+    // Check collisions again after ghost move
+    if (this.resolveHeroGhostCollisions()) return;
 
-    // Check stage clear
     const remainingPellets = this.cells.filter((c) => c === '.' || c === 'o').length;
     if (remainingPellets === 0) {
       this.stage += 1;
@@ -286,6 +383,7 @@ export class PacmanCoopEngine implements ArcadeGameEngine {
       lives: this.lives,
       teamScore: this.teamScore,
       frightened: this.frightMs > 0,
+      invuln: this.invulnMs > 0,
       cells: [...this.cells],
       heroes: this.heroes.map((h) => ({ ...h })),
       ghosts: this.ghosts.map((g) => ({ ...g })),

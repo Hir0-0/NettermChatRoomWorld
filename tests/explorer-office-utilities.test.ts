@@ -174,5 +174,41 @@ describe('Stage 4 (v2) — Explorer (OS Storage), CyberOffice (.docx/.pdf) & Nat
     expect(impPdfRes.status).toBe(200);
     expect(impPdfJson.pageCount).toBe(1);
     expect(impPdfJson.text).toContain('Resumo executivo do Cyberdeck');
+
+    // 5. PDF WinAnsi bullets/dashes roundtrip (no '?' replacement!) + real-world PDF TJ array extraction
+    const winAnsiPdfRes = await fetch(`${addr.url}/api/office/export/pdf`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Slides — Cyberdeck',
+        lines: ['• Item com bullet e travessão — OK', '“Aspas tipográficas” e €100'],
+      }),
+    });
+    expect(winAnsiPdfRes.status).toBe(200);
+    const winAnsiPdfBuf = Buffer.from(await winAnsiPdfRes.arrayBuffer());
+    const extractedWinAnsi = await fetch(`${addr.url}/api/office/import/pdf`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: winAnsiPdfBuf,
+    });
+    const extractedJson = (await extractedWinAnsi.json()) as { ok: boolean; text: string };
+    expect(extractedJson.ok).toBe(true);
+    expect(extractedJson.text).toContain('• Item com bullet');
+    expect(extractedJson.text).toContain('—');
+    expect(extractedJson.text).not.toContain('? Item');
+
+    // Synthetic PDF using kerning TJ array operator (like Chrome/Word/LibreOffice)
+    const tjPdf = Buffer.from(
+      '%PDF-1.4\n1 0 obj\n<< /Type /Page >>\nstream\nBT\n[(Cy) -10 (ber) -200 (Office) -10 (TJ)] TJ\nET\nendstream\nendobj\n%%EOF\n',
+      'latin1',
+    );
+    const tjRes = await fetch(`${addr.url}/api/office/import/pdf`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: tjPdf,
+    });
+    const tjJson = (await tjRes.json()) as { ok: boolean; text: string };
+    expect(tjRes.status).toBe(200);
+    expect(tjJson.text).toContain('Cyber OfficeTJ');
   });
 });

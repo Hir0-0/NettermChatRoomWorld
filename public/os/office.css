@@ -178,6 +178,11 @@
   outline: none;
 }
 
+.off-sheet input.cell-inp.is-selected {
+  background: rgba(5, 175, 242, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(5, 175, 242, 0.7);
+}
+
 .off-sheet input.cell-inp:focus {
   background: rgba(84, 217, 48, 0.14);
   box-shadow: inset 0 0 0 1px #54d930;
@@ -238,6 +243,23 @@
   flex-direction: column;
   justify-content: center;
   gap: 12px;
+  outline: none;
+}
+
+.off-slide-canvas:fullscreen {
+  max-height: none;
+  width: 100vw;
+  height: 100vh;
+  padding: 56px 72px;
+  cursor: pointer;
+}
+
+.off-slide-canvas:fullscreen h2 {
+  font-size: 46px;
+}
+
+.off-slide-canvas:fullscreen pre {
+  font-size: 24px;
 }
 
 .off-slide-canvas h2 {

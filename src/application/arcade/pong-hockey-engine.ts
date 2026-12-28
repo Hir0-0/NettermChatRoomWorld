@@ -1,6 +1,12 @@
 /**
  * Pure REA Engine #2: Pong & Air Hockey (PvP Local or vs Bot CPU).
  * Supports toggling between 'pong' (classic paddles) and 'air_hockey' (2D half-court mallets + goals).
+ *
+ * Bugfixes applied:
+ *  - Player 2 human takeover when slot 1 presses any directional/action button.
+ *  - Sub-stepped puck integration (2 sub-steps/tick) eliminates high-speed paddle/mallet tunneling.
+ *  - Enforces minimum horizontal speed so the puck never stalls bouncing vertically forever.
+ *  - Prevents Air Hockey puck from wedging behind mallets in corners.
  */
 
 import type {
@@ -80,6 +86,9 @@ export class PongHockeyEngine implements ArcadeGameEngine {
       return;
     }
     if (input.slot !== 0 && input.slot !== 1) return;
+    if (input.slot === 1 && input.pressed) {
+      this.p2.isBot = false;
+    }
     const set = this.inputs[input.slot]!;
     if (input.pressed) set.add(input.button);
     else set.delete(input.button);
@@ -128,92 +137,101 @@ export class PongHockeyEngine implements ArcadeGameEngine {
     }
     this.p2.y = Math.max(54, Math.min(COURT_H - 54, this.p2.y));
 
-    // Advance puck/ball
-    this.puck.x += this.puck.vx * dt;
-    this.puck.y += this.puck.vy * dt;
+    // Sub-step puck movement (2x) to prevent high-speed paddle/mallet tunneling
+    const subDt = dt / 2;
+    for (let s = 0; s < 2; s++) {
+      this.puck.x += this.puck.vx * subDt;
+      this.puck.y += this.puck.vy * subDt;
 
-    // Top/Bottom bounce
-    if (this.puck.y - this.puck.r <= 8) {
-      this.puck.y = 8 + this.puck.r;
-      this.puck.vy = Math.abs(this.puck.vy);
-    } else if (this.puck.y + this.puck.r >= COURT_H - 8) {
-      this.puck.y = COURT_H - 8 - this.puck.r;
-      this.puck.vy = -Math.abs(this.puck.vy);
-    }
+      // Top/Bottom bounce
+      if (this.puck.y - this.puck.r <= 8) {
+        this.puck.y = 8 + this.puck.r;
+        this.puck.vy = Math.abs(this.puck.vy);
+      } else if (this.puck.y + this.puck.r >= COURT_H - 8) {
+        this.puck.y = COURT_H - 8 - this.puck.r;
+        this.puck.vy = -Math.abs(this.puck.vy);
+      }
 
-    if (this.variant === 'pong') {
-      // Paddle collisions
-      const paddleH = 48;
-      if (
-        this.puck.vx < 0 &&
-        this.puck.x - this.puck.r <= this.p1.x + 12 &&
-        this.puck.x + this.puck.r >= this.p1.x - 10 &&
-        Math.abs(this.puck.y - this.p1.y) <= paddleH + this.puck.r
-      ) {
-        const rel = (this.puck.y - this.p1.y) / paddleH;
-        const speed = Math.min(680, Math.hypot(this.puck.vx, this.puck.vy) * 1.06);
-        this.puck.vx = Math.abs(speed * Math.cos(rel * 0.9));
-        this.puck.vy = speed * Math.sin(rel * 0.9);
-        this.puck.x = this.p1.x + 12 + this.puck.r;
-      }
-      if (
-        this.puck.vx > 0 &&
-        this.puck.x + this.puck.r >= this.p2.x - 12 &&
-        this.puck.x - this.puck.r <= this.p2.x + 10 &&
-        Math.abs(this.puck.y - this.p2.y) <= paddleH + this.puck.r
-      ) {
-        const rel = (this.puck.y - this.p2.y) / paddleH;
-        const speed = Math.min(680, Math.hypot(this.puck.vx, this.puck.vy) * 1.06);
-        this.puck.vx = -Math.abs(speed * Math.cos(rel * 0.9));
-        this.puck.vy = speed * Math.sin(rel * 0.9);
-        this.puck.x = this.p2.x - 12 - this.puck.r;
-      }
-    } else {
-      // Air Hockey circular mallet collisions + corner bumpers outside goal mouth
-      for (const mallet of [this.p1, this.p2]) {
-        const dx = this.puck.x - mallet.x;
-        const dy = this.puck.y - mallet.y;
-        const dist = Math.hypot(dx, dy);
-        const minDist = 26 + this.puck.r;
-        if (dist > 0.01 && dist < minDist) {
-          const nx = dx / dist;
-          const ny = dy / dist;
-          const speed = Math.max(380, Math.min(720, Math.hypot(this.puck.vx, this.puck.vy) * 1.08));
-          this.puck.vx = nx * speed;
-          this.puck.vy = ny * speed;
-          this.puck.x = mallet.x + nx * (minDist + 2);
-          this.puck.y = mallet.y + ny * (minDist + 2);
+      if (this.variant === 'pong') {
+        const paddleH = 48;
+        if (
+          this.puck.vx < 0 &&
+          this.puck.x - this.puck.r <= this.p1.x + 12 &&
+          this.puck.x + this.puck.r >= this.p1.x - 10 &&
+          Math.abs(this.puck.y - this.p1.y) <= paddleH + this.puck.r
+        ) {
+          const rel = Math.max(-1, Math.min(1, (this.puck.y - this.p1.y) / paddleH));
+          const speed = Math.min(680, Math.hypot(this.puck.vx, this.puck.vy) * 1.06);
+          this.puck.vx = Math.abs(speed * Math.cos(rel * 0.9));
+          this.puck.vy = speed * Math.sin(rel * 0.9);
+          this.puck.x = this.p1.x + 12 + this.puck.r;
+        }
+        if (
+          this.puck.vx > 0 &&
+          this.puck.x + this.puck.r >= this.p2.x - 12 &&
+          this.puck.x - this.puck.r <= this.p2.x + 10 &&
+          Math.abs(this.puck.y - this.p2.y) <= paddleH + this.puck.r
+        ) {
+          const rel = Math.max(-1, Math.min(1, (this.puck.y - this.p2.y) / paddleH));
+          const speed = Math.min(680, Math.hypot(this.puck.vx, this.puck.vy) * 1.06);
+          this.puck.vx = -Math.abs(speed * Math.cos(rel * 0.9));
+          this.puck.vy = speed * Math.sin(rel * 0.9);
+          this.puck.x = this.p2.x - 12 - this.puck.r;
+        }
+      } else {
+        // Air Hockey circular mallet collisions + corner bumpers outside goal mouth
+        for (const mallet of [this.p1, this.p2]) {
+          const dx = this.puck.x - mallet.x;
+          const dy = this.puck.y - mallet.y;
+          const dist = Math.hypot(dx, dy);
+          const minDist = 26 + this.puck.r;
+          if (dist > 0.01 && dist < minDist) {
+            const nx = dx / dist;
+            const ny = dy / dist;
+            const speed = Math.max(380, Math.min(700, Math.hypot(this.puck.vx, this.puck.vy) * 1.08));
+            this.puck.vx = nx * speed;
+            this.puck.vy = ny * speed;
+            this.puck.x = Math.max(12 + this.puck.r, Math.min(COURT_W - 12 - this.puck.r, mallet.x + nx * (minDist + 2)));
+            this.puck.y = Math.max(10 + this.puck.r, Math.min(COURT_H - 10 - this.puck.r, mallet.y + ny * (minDist + 2)));
+          }
+        }
+
+        const inGoalMouth = this.puck.y > 140 && this.puck.y < COURT_H - 140;
+        if (!inGoalMouth) {
+          if (this.puck.x - this.puck.r <= 10) {
+            this.puck.x = 10 + this.puck.r;
+            this.puck.vx = Math.abs(this.puck.vx);
+          } else if (this.puck.x + this.puck.r >= COURT_W - 10) {
+            this.puck.x = COURT_W - 10 - this.puck.r;
+            this.puck.vx = -Math.abs(this.puck.vx);
+          }
         }
       }
 
-      const inGoalMouth = this.puck.y > 140 && this.puck.y < COURT_H - 140;
-      if (!inGoalMouth) {
-        if (this.puck.x - this.puck.r <= 10) {
-          this.puck.x = 10 + this.puck.r;
-          this.puck.vx = Math.abs(this.puck.vx);
-        } else if (this.puck.x + this.puck.r >= COURT_W - 10) {
-          this.puck.x = COURT_W - 10 - this.puck.r;
-          this.puck.vx = -Math.abs(this.puck.vx);
-        }
+      // Prevent vertical stall (enforce minimum horizontal velocity)
+      if (Math.abs(this.puck.vx) < 130) {
+        this.puck.vx = (this.puck.vx >= 0 ? 1 : -1) * 145;
       }
-    }
 
-    // Score detection
-    if (this.puck.x < -this.puck.r) {
-      this.p2.score += 1;
-      if (this.p2.score >= WIN_SCORE) {
-        this.status = 'victory';
-        this.headline = `🏆 ${this.p2.isBot ? 'BOT P2' : 'Jogador 2'} venceu (${this.p1.score} × ${this.p2.score})!`;
-      } else {
-        this.resetPuck(-1);
-      }
-    } else if (this.puck.x > COURT_W + this.puck.r) {
-      this.p1.score += 1;
-      if (this.p1.score >= WIN_SCORE) {
-        this.status = 'victory';
-        this.headline = `🏆 Jogador 1 venceu (${this.p1.score} × ${this.p2.score})!`;
-      } else {
-        this.resetPuck(1);
+      // Score detection
+      if (this.puck.x < -this.puck.r) {
+        this.p2.score += 1;
+        if (this.p2.score >= WIN_SCORE) {
+          this.status = 'victory';
+          this.headline = `🏆 ${this.p2.isBot ? 'BOT P2' : 'Jogador 2'} venceu (${this.p1.score} × ${this.p2.score})!`;
+        } else {
+          this.resetPuck(-1);
+        }
+        return;
+      } else if (this.puck.x > COURT_W + this.puck.r) {
+        this.p1.score += 1;
+        if (this.p1.score >= WIN_SCORE) {
+          this.status = 'victory';
+          this.headline = `🏆 Jogador 1 venceu (${this.p1.score} × ${this.p2.score})!`;
+        } else {
+          this.resetPuck(1);
+        }
+        return;
       }
     }
   }

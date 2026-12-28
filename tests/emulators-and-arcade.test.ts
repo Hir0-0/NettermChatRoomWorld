@@ -171,5 +171,42 @@ describe('Stage 2 (v2) — Unified Arcade Hub, WebAssembly Emulators & Server Sa
     const delJson = (await delRes.json()) as { ok: boolean; saves: Array<{ slot: number }> };
     expect(delRes.status).toBe(200);
     expect(delJson.saves.map((s) => s.slot)).toEqual([3]);
+
+    // 10. Ephemeral RAM ROM session preserves exact .gba filename & supports HTTP Range 206
+    const fakeGbaRom = Buffer.from('GBA-HEADER-METROID-FUSION-DATA-0123456789', 'utf8');
+    const romPostRes = await fetch(`${addr.url}/api/emulators/rom-session`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-Rom-Filename': encodeURIComponent('Metroid Fusion.gba'),
+      },
+      body: fakeGbaRom,
+    });
+    const romPostJson = (await romPostRes.json()) as {
+      ok: boolean;
+      fileName: string;
+      romUrl: string;
+    };
+    expect(romPostRes.status).toBe(200);
+    expect(romPostJson.ok).toBe(true);
+    expect(romPostJson.fileName).toBe('Metroid Fusion.gba');
+    expect(romPostJson.romUrl).toContain('Metroid%20Fusion.gba');
+
+    const romGetFull = await fetch(`${addr.url}${romPostJson.romUrl}`);
+    expect(romGetFull.status).toBe(200);
+    expect(Buffer.from(await romGetFull.arrayBuffer()).equals(fakeGbaRom)).toBe(true);
+
+    const romGetRange = await fetch(`${addr.url}${romPostJson.romUrl}`, {
+      headers: { Range: 'bytes=0-9' },
+    });
+    expect(romGetRange.status).toBe(206);
+    expect(await romGetRange.text()).toBe('GBA-HEADER');
+
+    // 11. emulator-frame.js avoids incomplete EJS_defaultControls crash & iframe autoplay freeze
+    const frameJsRes = await fetch(`${addr.url}/os/emulator-frame.js`);
+    const frameJs = await frameJsRes.text();
+    expect(frameJs).not.toContain('window.EJS_defaultControls =');
+    expect(frameJs).toContain('window.EJS_startOnLoaded = false');
+    expect(frameJs).toContain('window.EJS_threads = false');
   });
 });

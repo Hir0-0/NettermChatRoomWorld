@@ -1,6 +1,12 @@
 /**
  * Pure REA Engine #4: Tetris Versus (2-Player Side-by-Side Duel or vs Bot CPU).
  * Clearing 2+ lines sends garbage lines (with 1 open gap) to the opponent!
+ *
+ * Bugfixes applied:
+ *  - Accurate O-piece (fixed), 3x3, and 4x4 I-piece rotation matrices with wall-kick offsets [0, -1, 1, -2, 2].
+ *  - Smooth engine-level DAS/ARR hold-repeat for left/right/down (works across keyboard, /pad, and USB/BT pads!).
+ *  - Player 2 human takeover when slot 1 presses any control.
+ *  - Computes ghostY in snapshot for crisp landing preview in renderer.
  */
 
 import type {
@@ -8,27 +14,30 @@ import type {
   ArcadePlayerInput,
   ArcadeRunStatus,
 } from '../../domain/arcade-games-types.js';
+import type { PadButtonId } from '../../domain/pad-types.js';
 
 const COLS = 10;
 const ROWS = 20;
 
 interface PieceShape {
   readonly color: string;
+  readonly boxSize: 2 | 3 | 4;
   readonly cells: readonly (readonly [number, number])[];
 }
 
 const SHAPES: readonly PieceShape[] = [
-  { color: '#05AFF2', cells: [[0, 1], [1, 1], [2, 1], [3, 1]] }, // I
-  { color: '#F2A03D', cells: [[1, 0], [2, 0], [1, 1], [2, 1]] }, // O
-  { color: '#C875FF', cells: [[1, 0], [0, 1], [1, 1], [2, 1]] }, // T
-  { color: '#54D930', cells: [[1, 0], [2, 0], [0, 1], [1, 1]] }, // S
-  { color: '#F25430', cells: [[0, 0], [1, 0], [1, 1], [2, 1]] }, // Z
-  { color: '#3B82F6', cells: [[0, 0], [0, 1], [1, 1], [2, 1]] }, // J
-  { color: '#FF8A3D', cells: [[2, 0], [0, 1], [1, 1], [2, 1]] }, // L
+  { color: '#05AFF2', boxSize: 4, cells: [[0, 1], [1, 1], [2, 1], [3, 1]] }, // I
+  { color: '#F2A03D', boxSize: 2, cells: [[1, 0], [2, 0], [1, 1], [2, 1]] }, // O
+  { color: '#C875FF', boxSize: 3, cells: [[1, 0], [0, 1], [1, 1], [2, 1]] }, // T
+  { color: '#54D930', boxSize: 3, cells: [[1, 0], [2, 0], [0, 1], [1, 1]] }, // S
+  { color: '#F25430', boxSize: 3, cells: [[0, 0], [1, 0], [1, 1], [2, 1]] }, // Z
+  { color: '#3B82F6', boxSize: 3, cells: [[0, 0], [0, 1], [1, 1], [2, 1]] }, // J
+  { color: '#FF8A3D', boxSize: 3, cells: [[2, 0], [0, 1], [1, 1], [2, 1]] }, // L
 ];
 
 interface ActivePiece {
   color: string;
+  boxSize: 2 | 3 | 4;
   x: number;
   y: number;
   cells: Array<[number, number]>;
@@ -46,6 +55,10 @@ interface TetrisBoard {
   garbageSent: number;
   pendingGarbage: number;
   fallAccumMs: number;
+  heldDir: 'left' | 'right' | null;
+  dasMs: number;
+  softDropHeld: boolean;
+  softDropAccumMs: number;
   botTargetX: number;
   botActMs: number;
 }
@@ -71,6 +84,7 @@ export class TetrisVsEngine implements ArcadeGameEngine {
     const template = SHAPES[Math.floor(this.rand() * SHAPES.length)]!;
     return {
       color: template.color,
+      boxSize: template.boxSize,
       x: 3,
       y: 0,
       cells: template.cells.map(([cx, cy]) => [cx, cy]),
@@ -90,6 +104,10 @@ export class TetrisVsEngine implements ArcadeGameEngine {
       garbageSent: 0,
       pendingGarbage: 0,
       fallAccumMs: 0,
+      heldDir: null,
+      dasMs: 0,
+      softDropHeld: false,
+      softDropAccumMs: 0,
       botTargetX: 3,
       botActMs: 0,
     };
@@ -121,8 +139,21 @@ export class TetrisVsEngine implements ArcadeGameEngine {
     return false;
   }
 
-  private rotateCells(cells: Array<[number, number]>): Array<[number, number]> {
-    return cells.map(([x, y]) => [2 - y, x] as [number, number]);
+  private rotateCells(piece: ActivePiece): Array<[number, number]> {
+    if (piece.boxSize === 2) {
+      // O-piece stays stationary without wobbling
+      return piece.cells.map(([x, y]) => [x, y]);
+    }
+    const maxIdx = piece.boxSize - 1; // 2 for 3x3, 3 for 4x4 I-piece
+    return piece.cells.map(([x, y]) => [maxIdx - y, x] as [number, number]);
+  }
+
+  private computeGhostY(board: TetrisBoard): number {
+    let gy = board.piece.y;
+    while (!this.collides(board, { ...board.piece, y: gy }, 0, 1)) {
+      gy += 1;
+    }
+    return gy;
   }
 
   private applyPendingGarbage(board: TetrisBoard): void {
@@ -131,7 +162,6 @@ export class TetrisVsEngine implements ArcadeGameEngine {
     board.pendingGarbage = 0;
 
     for (let i = 0; i < rows; i++) {
-      // Shift grid up by 1 row and insert gray garbage row with 1 gap
       board.grid.splice(0, COLS);
       const gap = Math.floor(this.rand() * COLS);
       for (let x = 0; x < COLS; x++) {
@@ -149,7 +179,6 @@ export class TetrisVsEngine implements ArcadeGameEngine {
       }
     }
 
-    // Clear full rows
     let cleared = 0;
     for (let y = ROWS - 1; y >= 0; y--) {
       let full = true;
@@ -182,6 +211,7 @@ export class TetrisVsEngine implements ArcadeGameEngine {
     }
 
     board.piece = this.createPiece();
+    board.fallAccumMs = 0;
     if (this.collides(board, board.piece, 0, 0)) {
       board.alive = false;
       const winner = this.boards[board.slot === 0 ? 1 : 0];
@@ -220,31 +250,48 @@ export class TetrisVsEngine implements ArcadeGameEngine {
       this.start();
       return;
     }
-    if (!input.pressed || this.status !== 'playing') return;
     if (input.slot !== 0 && input.slot !== 1) return;
     const board = this.boards[input.slot];
-    if (!board.alive || board.isBot) return;
 
-    if (input.button === 'left' && !this.collides(board, board.piece, -1, 0)) {
-      board.piece.x -= 1;
-    } else if (input.button === 'right' && !this.collides(board, board.piece, 1, 0)) {
-      board.piece.x += 1;
-    } else if (input.button === 'down') {
+    // Release held directional states even if not playing
+    if (!input.pressed) {
+      if (input.button === 'left' && board.heldDir === 'left') board.heldDir = null;
+      if (input.button === 'right' && board.heldDir === 'right') board.heldDir = null;
+      if (input.button === 'down') board.softDropHeld = false;
+      return;
+    }
+
+    if (input.slot === 1 && board.isBot) {
+      board.isBot = false;
+      board.name = 'P2';
+    }
+    if (this.status !== 'playing' || !board.alive) return;
+
+    const btn: PadButtonId = input.button;
+    if (btn === 'left') {
+      board.heldDir = 'left';
+      board.dasMs = 170;
+      if (!this.collides(board, board.piece, -1, 0)) board.piece.x -= 1;
+    } else if (btn === 'right') {
+      board.heldDir = 'right';
+      board.dasMs = 170;
+      if (!this.collides(board, board.piece, 1, 0)) board.piece.x += 1;
+    } else if (btn === 'down') {
+      board.softDropHeld = true;
+      board.softDropAccumMs = 0;
       if (!this.collides(board, board.piece, 0, 1)) board.piece.y += 1;
       else this.lockAndSpawn(board);
-    } else if (input.button === 'A' || input.button === 'up') {
-      const rotated = this.rotateCells(board.piece.cells);
-      if (!this.collides(board, board.piece, 0, 0, rotated)) {
-        board.piece.cells = rotated;
-      } else if (!this.collides(board, board.piece, -1, 0, rotated)) {
-        board.piece.x -= 1;
-        board.piece.cells = rotated;
-      } else if (!this.collides(board, board.piece, 1, 0, rotated)) {
-        board.piece.x += 1;
-        board.piece.cells = rotated;
+    } else if (btn === 'A' || btn === 'up') {
+      const rotated = this.rotateCells(board.piece);
+      const kicks = [0, -1, 1, -2, 2];
+      for (const kx of kicks) {
+        if (!this.collides(board, board.piece, kx, 0, rotated)) {
+          board.piece.x += kx;
+          board.piece.cells = rotated;
+          break;
+        }
       }
-    } else if (input.button === 'B') {
-      // Hard drop
+    } else if (btn === 'B') {
       while (!this.collides(board, board.piece, 0, 1)) {
         board.piece.y += 1;
       }
@@ -258,7 +305,29 @@ export class TetrisVsEngine implements ArcadeGameEngine {
     for (const board of this.boards) {
       if (!board.alive) continue;
 
-      if (board.isBot) {
+      if (!board.isBot) {
+        // Engine-level DAS / ARR for smooth left/right holding across keyboard, /pad, and Gamepad
+        if (board.heldDir) {
+          board.dasMs -= dtMs;
+          while (board.dasMs <= 0) {
+            board.dasMs += 65;
+            const dx = board.heldDir === 'left' ? -1 : 1;
+            if (!this.collides(board, board.piece, dx, 0)) {
+              board.piece.x += dx;
+            } else {
+              break;
+            }
+          }
+        }
+        if (board.softDropHeld) {
+          board.softDropAccumMs += dtMs;
+          if (board.softDropAccumMs >= 65) {
+            board.softDropAccumMs -= 65;
+            if (!this.collides(board, board.piece, 0, 1)) board.piece.y += 1;
+            else this.lockAndSpawn(board);
+          }
+        }
+      } else {
         board.botActMs += dtMs;
         if (board.botActMs >= 160) {
           board.botActMs = 0;
@@ -308,8 +377,12 @@ export class TetrisVsEngine implements ArcadeGameEngine {
         lines: b.lines,
         garbageSent: b.garbageSent,
         pendingGarbage: b.pendingGarbage,
-        grid: b.grid,
-        piece: b.piece,
+        grid: [...b.grid],
+        piece: {
+          ...b.piece,
+          cells: b.piece.cells.map(([cx, cy]) => [cx, cy]),
+          ghostY: this.computeGhostY(b),
+        },
       })),
     };
   }

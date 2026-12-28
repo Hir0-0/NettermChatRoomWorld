@@ -2,8 +2,13 @@
  * REA Office Codec Provider: Pure TypeScript + node:zlib .docx (OpenXML) and .pdf (PDF 1.4)
  * import & export engine with zero external dependencies.
  *
- *  - buildDocxBuffer / parseDocxBuffer: Valid OpenXML ZIP (.docx) readable by MS Word & LibreOffice
- *  - buildPdfBuffer / extractTextFromPdfBuffer: Valid multi-page PDF 1.4 with xref table
+ * Bugfixes applied:
+ *  - .docx parser: normalizes ZIP path slashes/case, decodes numeric XML entities (&#231;, &#x2014;),
+ *    and preserves <w:br/> & <w:tab/> inside paragraphs.
+ *  - .pdf builder: maps common Unicode punctuation (•, –, —, ‘’, “”, …, €, ™) to real WinAnsiEncoding
+ *    bytes (no more '?' bullets!) and wraps overlong unbroken tokens safely within page margins.
+ *  - .pdf extractor: extracts BOTH `(text) Tj` AND `[(te) -15 (xt)] TJ` kerning arrays plus octal escapes,
+ *    enabling text extraction from real-world Chrome/Word/LibreOffice/Google Docs PDFs.
  */
 
 import zlib from 'node:zlib';
@@ -15,7 +20,7 @@ const CRC32_TABLE = (() => {
   for (let i = 0; i < 256; i++) {
     let c = i;
     for (let j = 0; j < 8; j++) {
-      c = (c & 1) ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
     }
     table[i] = c >>> 0;
   }
@@ -46,41 +51,39 @@ function buildZipArchive(entries: readonly ZipEntryInput[]): Buffer {
     const compressed = zlib.deflateRawSync(uncompressed);
     const checksum = crc32(uncompressed);
 
-    // Local File Header (30 bytes + name)
     const lfh = Buffer.alloc(30);
     lfh.writeUInt32LE(0x04034b50, 0);
-    lfh.writeUInt16LE(20, 4); // version needed
-    lfh.writeUInt16LE(0, 6); // flags
-    lfh.writeUInt16LE(8, 8); // method 8 = DEFLATE
-    lfh.writeUInt16LE(0, 10); // mod time
-    lfh.writeUInt16LE(0, 12); // mod date
+    lfh.writeUInt16LE(20, 4);
+    lfh.writeUInt16LE(0, 6);
+    lfh.writeUInt16LE(8, 8); // DEFLATE
+    lfh.writeUInt16LE(0, 10);
+    lfh.writeUInt16LE(0, 12);
     lfh.writeUInt32LE(checksum, 14);
     lfh.writeUInt32LE(compressed.length, 18);
     lfh.writeUInt32LE(uncompressed.length, 22);
     lfh.writeUInt16LE(nameBuf.length, 26);
-    lfh.writeUInt16LE(0, 28); // extra len
+    lfh.writeUInt16LE(0, 28);
 
     localParts.push(lfh, nameBuf, compressed);
 
-    // Central Directory Header (46 bytes + name)
     const cdh = Buffer.alloc(46);
     cdh.writeUInt32LE(0x02014b50, 0);
-    cdh.writeUInt16LE(20, 4); // version made by
-    cdh.writeUInt16LE(20, 6); // version needed
-    cdh.writeUInt16LE(0, 8); // flags
-    cdh.writeUInt16LE(8, 10); // method 8 = DEFLATE
+    cdh.writeUInt16LE(20, 4);
+    cdh.writeUInt16LE(20, 6);
+    cdh.writeUInt16LE(0, 8);
+    cdh.writeUInt16LE(8, 10);
     cdh.writeUInt16LE(0, 12);
     cdh.writeUInt16LE(0, 14);
     cdh.writeUInt32LE(checksum, 16);
     cdh.writeUInt32LE(compressed.length, 20);
     cdh.writeUInt32LE(uncompressed.length, 24);
     cdh.writeUInt16LE(nameBuf.length, 28);
-    cdh.writeUInt16LE(0, 30); // extra len
-    cdh.writeUInt16LE(0, 32); // comment len
-    cdh.writeUInt16LE(0, 34); // disk start
-    cdh.writeUInt16LE(0, 36); // internal attrs
-    cdh.writeUInt32LE(0, 38); // external attrs
-    cdh.writeUInt32LE(offset, 42); // relative offset of local header
+    cdh.writeUInt16LE(0, 30);
+    cdh.writeUInt16LE(0, 32);
+    cdh.writeUInt16LE(0, 34);
+    cdh.writeUInt16LE(0, 36);
+    cdh.writeUInt32LE(0, 38);
+    cdh.writeUInt32LE(offset, 42);
 
     centralParts.push(cdh, nameBuf);
     offset += lfh.length + nameBuf.length + compressed.length;
@@ -102,7 +105,6 @@ function buildZipArchive(entries: readonly ZipEntryInput[]): Buffer {
 
 function readZipEntries(buf: Buffer): Map<string, Buffer> {
   const result = new Map<string, Buffer>();
-  // Locate End of Central Directory (EOCD) scanning backwards
   let eocdOffset = -1;
   const minPos = Math.max(0, buf.length - 65558);
   for (let i = buf.length - 22; i >= minPos; i--) {
@@ -124,7 +126,8 @@ function readZipEntries(buf: Buffer): Map<string, Buffer> {
     const extraLen = buf.readUInt16LE(cdPos + 30);
     const commentLen = buf.readUInt16LE(cdPos + 32);
     const localOffset = buf.readUInt32LE(cdPos + 42);
-    const name = buf.subarray(cdPos + 46, cdPos + 46 + nameLen).toString('utf8');
+    const rawName = buf.subarray(cdPos + 46, cdPos + 46 + nameLen).toString('utf8');
+    const normalizedName = rawName.replace(/\\/g, '/').replace(/^\/+/, '');
     cdPos += 46 + nameLen + extraLen + commentLen;
 
     if (localOffset + 30 > buf.length || buf.readUInt32LE(localOffset) !== 0x04034b50) continue;
@@ -135,9 +138,9 @@ function readZipEntries(buf: Buffer): Map<string, Buffer> {
 
     try {
       if (method === 0) {
-        result.set(name, Buffer.from(slice));
+        result.set(normalizedName.toLowerCase(), Buffer.from(slice));
       } else if (method === 8) {
-        result.set(name, zlib.inflateRawSync(slice));
+        result.set(normalizedName.toLowerCase(), zlib.inflateRawSync(slice));
       }
     } catch {
       // Skip malformed entry
@@ -159,6 +162,14 @@ function escapeXml(str: string): string {
 
 function unescapeXml(str: string): string {
   return String(str || '')
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => {
+      const cp = Number.parseInt(hex, 16);
+      return Number.isFinite(cp) ? String.fromCodePoint(cp) : '';
+    })
+    .replace(/&#(\d+);/g, (_, dec: string) => {
+      const cp = Number.parseInt(dec, 10);
+      return Number.isFinite(cp) ? String.fromCodePoint(cp) : '';
+    })
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
@@ -221,11 +232,20 @@ export function parseDocxBuffer(
   const paragraphs: string[] = [];
   const pMatches = xml.match(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g) ?? [];
   for (const pChunk of pMatches) {
-    const runs = pChunk.match(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g) ?? [];
-    const line = runs
-      .map((r) => unescapeXml(r.replace(/^<w:t\b[^>]*>|<\/w:t>$/g, '')))
-      .join('');
-    paragraphs.push(line);
+    // Preserve text runs, inline line breaks (<w:br/>), and tabs (<w:tab/>) in exact document order
+    const tokenRegex = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>|<w:br\b[^>]*\/>|<w:tab\b[^>]*\/>/g;
+    let line = '';
+    let tok: RegExpExecArray | null;
+    while ((tok = tokenRegex.exec(pChunk)) !== null) {
+      if (tok[1] !== undefined) {
+        line += unescapeXml(tok[1]);
+      } else if (tok[0].startsWith('<w:br')) {
+        line += '\n';
+      } else if (tok[0].startsWith('<w:tab')) {
+        line += '\t';
+      }
+    }
+    paragraphs.push(...line.split('\n'));
   }
   const title = paragraphs.find((p) => p.trim().length > 0)?.slice(0, 80) ?? 'Documento Importado';
   return ok({
@@ -236,17 +256,88 @@ export function parseDocxBuffer(
 }
 
 // ================= .PDF 1.4 BUILDER & TEXT EXTRACTOR =================
+const UNICODE_TO_WINANSI: Readonly<Record<string, number>> = {
+  '\u20AC': 0x80, // €
+  '\u2026': 0x85, // …
+  '\u2018': 0x91, // ‘
+  '\u2019': 0x92, // ’
+  '\u201C': 0x93, // “
+  '\u201D': 0x94, // ”
+  '\u2022': 0x95, // •
+  '\u2013': 0x96, // –
+  '\u2014': 0x97, // —
+  '\u2122': 0x99, // ™
+  '\u2192': 0x2d, // → fallback to '-' (paired cleanly below)
+};
+
+const WINANSI_TO_UNICODE: Readonly<Record<number, string>> = {
+  0x80: '€',
+  0x85: '…',
+  0x91: '‘',
+  0x92: '’',
+  0x93: '“',
+  0x94: '”',
+  0x95: '•',
+  0x96: '–',
+  0x97: '—',
+  0x99: '™',
+};
+
 function toPdfWinAnsi(str: string): string {
-  // Replace unsupported non-Latin1 glyphs cleanly and escape PDF string delimiters
   let out = '';
   for (const ch of String(str || '')) {
     const code = ch.charCodeAt(0);
     if (ch === '\\' || ch === '(' || ch === ')') {
       out += `\\${ch}`;
+    } else if (ch === '\t') {
+      out += '    ';
+    } else if (ch === '→') {
+      out += '->';
+    } else if (ch === '←') {
+      out += '<-';
+    } else if (ch === '↔') {
+      out += '<->';
+    } else if (UNICODE_TO_WINANSI[ch] !== undefined) {
+      out += String.fromCharCode(UNICODE_TO_WINANSI[ch]!);
     } else if (code >= 32 && code <= 255) {
       out += ch;
     } else {
       out += '?';
+    }
+  }
+  return out;
+}
+
+function unescapePdfString(rawStr: string): string {
+  let out = '';
+  for (let i = 0; i < rawStr.length; i++) {
+    const ch = rawStr[i]!;
+    if (ch === '\\' && i + 1 < rawStr.length) {
+      const next = rawStr[i + 1]!;
+      if (next === 'n') {
+        out += '\n';
+        i += 1;
+      } else if (next === 'r') {
+        out += '\r';
+        i += 1;
+      } else if (next === 't') {
+        out += '\t';
+        i += 1;
+      } else if (next === '(' || next === ')' || next === '\\') {
+        out += next;
+        i += 1;
+      } else if (next >= '0' && next <= '7') {
+        const oct = rawStr.slice(i + 1, i + 4).match(/^[0-7]{1,3}/)?.[0] ?? next;
+        const byteVal = Number.parseInt(oct, 8) & 0xff;
+        out += WINANSI_TO_UNICODE[byteVal] ?? String.fromCharCode(byteVal);
+        i += oct.length;
+      } else {
+        out += next;
+        i += 1;
+      }
+    } else {
+      const code = ch.charCodeAt(0);
+      out += WINANSI_TO_UNICODE[code] ?? ch;
     }
   }
   return out;
@@ -259,6 +350,18 @@ function wrapLine(text: string, maxChars = 84): string[] {
   const lines: string[] = [];
   let cur = '';
   for (const w of words) {
+    if (w.length > maxChars) {
+      if (cur) {
+        lines.push(cur);
+        cur = '';
+      }
+      for (let i = 0; i < w.length; i += maxChars) {
+        const slice = w.slice(i, i + maxChars);
+        if (slice.length === maxChars) lines.push(slice);
+        else cur = slice;
+      }
+      continue;
+    }
     if (!cur) {
       cur = w;
     } else if (cur.length + 1 + w.length <= maxChars) {
@@ -295,8 +398,6 @@ export function buildPdfBuffer(params: {
     pages.push(wrapped.slice(i, i + LINES_PER_PAGE));
   }
 
-  // Object numbering:
-  // 1 = Catalog, 2 = Pages, 3 = Font Helvetica, then pairs of (Page, ContentStream)
   const objects: string[] = [];
   const pageObjNums: number[] = [];
 
@@ -370,7 +471,7 @@ export function extractTextFromPdfBuffer(
   }
 
   const raw = buf.toString('latin1');
-  const pageMatches = raw.match(/\/Type\s*\/Page\b/g) ?? [];
+  const pageMatches = raw.match(/\/Type\s*\/Page\b(?!s)/g) ?? [];
   const pageCount = Math.max(1, pageMatches.length);
   const extractedLines: string[] = [];
 
@@ -378,24 +479,35 @@ export function extractTextFromPdfBuffer(
   let match: RegExpExecArray | null;
   while ((match = streamRegex.exec(raw)) !== null) {
     let content = match[1] ?? '';
-    // Try inflating FlateDecode streams if compressed
     if (!content.includes('BT') && content.length > 4) {
       try {
         const inflated = zlib.inflateSync(Buffer.from(content, 'latin1'));
         content = inflated.toString('latin1');
       } catch {
-        // Not zlib-compressed, keep as-is
+        // Keep uncompressed stream as-is
       }
     }
 
-    const tjMatches = content.match(/\((?:\\.|[^\\)])*\)\s*Tj/g) ?? [];
-    for (const tj of tjMatches) {
-      const inner = tj.replace(/^\(|\)\s*Tj$/g, '');
-      const unescaped = inner
-        .replace(/\\\(/g, '(')
-        .replace(/\\\)/g, ')')
-        .replace(/\\\\/g, '\\');
-      extractedLines.push(unescaped);
+    // Match both single-string `(...) Tj` and kerning-array `[ (...) -20 (...) ] TJ` operators
+    const opRegex = /\(((?:\\.|[^\\)])*)\)\s*Tj|\[([\s\S]*?)\]\s*TJ/g;
+    let op: RegExpExecArray | null;
+    while ((op = opRegex.exec(content)) !== null) {
+      if (op[1] !== undefined) {
+        extractedLines.push(unescapePdfString(op[1]));
+      } else if (op[2] !== undefined) {
+        const arrayBody = op[2];
+        const partRegex = /\(((?:\\.|[^\\)])*)\)|(-?\d+(?:\.\d+)?)/g;
+        let line = '';
+        let part: RegExpExecArray | null;
+        while ((part = partRegex.exec(arrayBody)) !== null) {
+          if (part[1] !== undefined) {
+            line += unescapePdfString(part[1]);
+          } else if (part[2] !== undefined && Number(part[2]) < -140) {
+            line += ' ';
+          }
+        }
+        if (line.length > 0) extractedLines.push(line);
+      }
     }
   }
 

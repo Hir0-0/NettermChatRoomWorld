@@ -2,6 +2,12 @@
  * Pure REA Engine #6: Top-Down Procedural Dungeon Crawler Co-op (2 Heroes or 1P + Bot).
  * Explore procedural rooms, defeat monsters with plasma bolts (A) / dash (B), grab the Key,
  * and enter the unlocked Exit Portal to descend deeper!
+ *
+ * Bugfixes applied:
+ *  - Radius-based 4-corner wall collision prevents heroes and monsters from clipping into wall tiles.
+ *  - Bot P2 targets the nearest living monster instead of always monsters[0] and steers around pillars.
+ *  - Monster spawns guarantee valid free tiles separated from heroes.
+ *  - Exposes hero invuln state for visual blink feedback in renderer.
  */
 
 import type {
@@ -13,6 +19,7 @@ import type { PadButtonId } from '../../domain/pad-types.js';
 
 const ROOM_W = 17;
 const ROOM_H = 13;
+const ENTITY_RADIUS = 0.28;
 
 interface HeroEntity {
   slot: 0 | 1;
@@ -76,6 +83,23 @@ export class DungeonCoopEngine implements ArcadeGameEngine {
     return this.rngState / 0xffffffff;
   }
 
+  private isWallTile(tx: number, ty: number): boolean {
+    if (tx < 0 || ty < 0 || tx >= ROOM_W || ty >= ROOM_H) return true;
+    return this.walls[ty * ROOM_W + tx] === true;
+  }
+
+  private isWallAt(x: number, y: number, radius = 0): boolean {
+    if (radius <= 0) {
+      return this.isWallTile(Math.floor(x), Math.floor(y));
+    }
+    return (
+      this.isWallTile(Math.floor(x - radius), Math.floor(y - radius)) ||
+      this.isWallTile(Math.floor(x + radius), Math.floor(y - radius)) ||
+      this.isWallTile(Math.floor(x - radius), Math.floor(y + radius)) ||
+      this.isWallTile(Math.floor(x + radius), Math.floor(y + radius))
+    );
+  }
+
   private generateRoom(): void {
     this.walls = new Array(ROOM_W * ROOM_H).fill(false);
     for (let y = 0; y < ROOM_H; y++) {
@@ -98,22 +122,31 @@ export class DungeonCoopEngine implements ArcadeGameEngine {
     this.hasKey = false;
     this.keyPos = { x: ROOM_W - 2.5, y: 2.5 };
     this.portalPos = { x: ROOM_W - 2.5, y: ROOM_H - 2.5 };
-    this.heartPos = { x: Math.floor(ROOM_W / 2) + 0.5, y: Math.floor(ROOM_H / 2) + 0.5 };
+    // Ensure heart spawns on a guaranteed open center tile
+    const hx = Math.floor(ROOM_W / 2);
+    const hy = Math.floor(ROOM_H / 2);
+    this.walls[hy * ROOM_W + hx] = false;
+    this.heartPos = { x: hx + 0.5, y: hy + 0.5 };
     this.bolts = [];
 
     this.monsters = [];
     const count = Math.min(8, 3 + this.floor);
     for (let i = 0; i < count; i++) {
-      let mx = 8 + Math.floor(this.rand() * (ROOM_W - 10));
-      let my = 2 + Math.floor(this.rand() * (ROOM_H - 4));
-      if (this.walls[my * ROOM_W + mx]) {
-        mx = 9;
-        my = 6;
+      let sx = 9;
+      let sy = 5;
+      for (let tries = 0; tries < 25; tries++) {
+        const mx = 7 + Math.floor(this.rand() * (ROOM_W - 9));
+        const my = 1 + Math.floor(this.rand() * (ROOM_H - 2));
+        if (!this.isWallTile(mx, my)) {
+          sx = mx;
+          sy = my;
+          break;
+        }
       }
       this.monsters.push({
         id: this.nextId++,
-        x: mx + 0.5,
-        y: my + 0.5,
+        x: sx + 0.5,
+        y: sy + 0.5,
         hp: 2 + Math.floor(this.floor / 2),
         speed: 1.7 + Math.min(1.6, this.floor * 0.16),
       });
@@ -192,13 +225,6 @@ export class DungeonCoopEngine implements ArcadeGameEngine {
     else set.delete(input.button);
   }
 
-  private isWallAt(x: number, y: number): boolean {
-    const tx = Math.floor(x);
-    const ty = Math.floor(y);
-    if (tx < 0 || ty < 0 || tx >= ROOM_W || ty >= ROOM_H) return true;
-    return this.walls[ty * ROOM_W + tx] === true;
-  }
-
   private fireBolt(h: HeroEntity): void {
     if (h.shootCdMs > 0 || h.hp <= 0) return;
     h.shootCdMs = 240;
@@ -206,34 +232,61 @@ export class DungeonCoopEngine implements ArcadeGameEngine {
     this.bolts.push({
       id: this.nextId++,
       ownerSlot: h.slot,
-      x: h.x + (h.fx / len) * 0.45,
-      y: h.y + (h.fy / len) * 0.45,
+      x: h.x + (h.fx / len) * 0.42,
+      y: h.y + (h.fy / len) * 0.42,
       vx: (h.fx / len) * 11.5,
       vy: (h.fy / len) * 11.5,
       ttlMs: 1400,
     });
   }
 
+  private findNearestMonster(x: number, y: number): MonsterEntity | null {
+    let best: MonsterEntity | null = null;
+    let bestDist = Infinity;
+    for (const m of this.monsters) {
+      const d = Math.hypot(m.x - x, m.y - y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = m;
+      }
+    }
+    return best;
+  }
+
   private runBotHero(bot: HeroEntity): void {
     const keys = this.inputs[1];
     keys.clear();
-    const nearestMonster = this.monsters[0];
+    const nearestMonster = this.findNearestMonster(bot.x, bot.y);
     const goal = !this.hasKey ? this.keyPos : this.portalPos;
-    const target = nearestMonster && Math.hypot(nearestMonster.x - bot.x, nearestMonster.y - bot.y) < 5.5
-      ? nearestMonster
-      : goal;
+    const distToMonster = nearestMonster ? Math.hypot(nearestMonster.x - bot.x, nearestMonster.y - bot.y) : Infinity;
 
-    const dx = target.x - bot.x;
-    const dy = target.y - bot.y;
+    const target = nearestMonster && distToMonster < 5.0 ? nearestMonster : goal;
+    let dx = target.x - bot.x;
+    let dy = target.y - bot.y;
+
+    // Back away slightly if monster is right in bot's face
+    if (nearestMonster && distToMonster < 1.8) {
+      dx = -dx;
+      dy = -dy;
+    }
+
+    // Simple pillar side-step if direct X or Y is blocked
+    if (Math.abs(dx) > 0.35 && this.isWallAt(bot.x + Math.sign(dx) * 0.5, bot.y, ENTITY_RADIUS)) {
+      dy = dy >= 0 ? 1 : -1;
+    }
+    if (Math.abs(dy) > 0.35 && this.isWallAt(bot.x, bot.y + Math.sign(dy) * 0.5, ENTITY_RADIUS)) {
+      dx = dx >= 0 ? 1 : -1;
+    }
+
     if (dx < -0.35) keys.add('left');
     else if (dx > 0.35) keys.add('right');
     if (dy < -0.35) keys.add('up');
     else if (dy > 0.35) keys.add('down');
 
-    if (nearestMonster) {
+    if (nearestMonster && distToMonster < 7.0) {
       bot.fx = nearestMonster.x - bot.x;
       bot.fy = nearestMonster.y - bot.y;
-      if (Math.hypot(bot.fx, bot.fy) < 6.5) keys.add('A');
+      keys.add('A');
     }
   }
 
@@ -272,8 +325,8 @@ export class DungeonCoopEngine implements ArcadeGameEngine {
         }
         const nx = h.x + mx * speed * dt;
         const ny = h.y + my * speed * dt;
-        if (!this.isWallAt(nx, h.y)) h.x = nx;
-        if (!this.isWallAt(h.x, ny)) h.y = ny;
+        if (!this.isWallAt(nx, h.y, ENTITY_RADIUS)) h.x = nx;
+        if (!this.isWallAt(h.x, ny, ENTITY_RADIUS)) h.y = ny;
       }
 
       if (keys.has('A')) {
@@ -309,7 +362,7 @@ export class DungeonCoopEngine implements ArcadeGameEngine {
       b.ttlMs -= dtMs;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
-      if (b.ttlMs <= 0 || this.isWallAt(b.x, b.y)) {
+      if (b.ttlMs <= 0 || this.isWallAt(b.x, b.y, 0.08)) {
         this.bolts.splice(i, 1);
         continue;
       }
@@ -343,8 +396,8 @@ export class DungeonCoopEngine implements ArcadeGameEngine {
       if (minDist > 0.1) {
         const nx = m.x + ((target.x - m.x) / minDist) * m.speed * dt;
         const ny = m.y + ((target.y - m.y) / minDist) * m.speed * dt;
-        if (!this.isWallAt(nx, m.y)) m.x = nx;
-        if (!this.isWallAt(m.x, ny)) m.y = ny;
+        if (!this.isWallAt(nx, m.y, ENTITY_RADIUS)) m.x = nx;
+        if (!this.isWallAt(m.x, ny, ENTITY_RADIUS)) m.y = ny;
       }
       if (minDist < 0.7 && target.invulnMs <= 0) {
         target.hp -= 1;
@@ -374,10 +427,10 @@ export class DungeonCoopEngine implements ArcadeGameEngine {
       floor: this.floor,
       teamScore: this.teamScore,
       hasKey: this.hasKey,
-      keyPos: this.keyPos,
-      portalPos: this.portalPos,
-      heartPos: this.heartPos,
-      walls: this.walls,
+      keyPos: { ...this.keyPos },
+      portalPos: { ...this.portalPos },
+      heartPos: this.heartPos ? { ...this.heartPos } : null,
+      walls: [...this.walls],
       heroes: this.heroes.map((h) => ({
         slot: h.slot,
         color: h.color,
@@ -386,6 +439,7 @@ export class DungeonCoopEngine implements ArcadeGameEngine {
         y: Math.round(h.y * 100) / 100,
         hp: h.hp,
         maxHp: h.maxHp,
+        invuln: h.invulnMs > 0,
         kills: h.kills,
       })),
       monsters: this.monsters.map((m) => ({

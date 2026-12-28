@@ -27,10 +27,10 @@ export const EMULATOR_SYSTEM_CATALOG: readonly EmulatorSystemInfo[] = [
     name: 'Game Boy Advance (GBA)',
     shortName: 'GBA',
     ejsCore: 'gba',
-    extensions: ['.gba', '.zip'],
+    extensions: ['.gba', '.gb', '.gbc', '.zip'],
     padLayout: 'arcade_full',
     accent: '#05AFF2',
-    description: 'Núcleo WebAssembly mGBA — suporta ROMs .gba/.zip com Save States no servidor.',
+    description: 'Núcleo WebAssembly mGBA — suporta ROMs .gba/.gb/.gbc/.zip com Save States no servidor.',
   },
   {
     id: 'snes',

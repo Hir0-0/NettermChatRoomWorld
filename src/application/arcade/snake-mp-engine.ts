@@ -1,5 +1,11 @@
 /**
  * Pure REA Engine #3: Snake Multiplayer Arena (2 to 4 snakes: Humans + Bots).
+ *
+ * Bugfixes applied:
+ *  - 2-step turn queue prevents dropped rapid L-turns and accidental 180° reversals.
+ *  - Tail-vacating cells (when grow === 0) no longer cause false self/rival collisions.
+ *  - Simultaneous two-pass collision resolution ensures fair head-on clashes regardless of slot order.
+ *  - Implemented BOOST (holding A or B) so the advertised boost button actually accelerates your snake!
  */
 
 import type {
@@ -16,7 +22,9 @@ interface SnakeEntity {
   isBot: boolean;
   alive: boolean;
   dir: Direction;
-  nextDir: Direction;
+  dirQueue: Direction[];
+  boosting: boolean;
+  moveAccumMs: number;
   segments: Array<{ x: number; y: number }>;
   grow: number;
   score: number;
@@ -24,7 +32,8 @@ interface SnakeEntity {
 
 const GRID_W = 28;
 const GRID_H = 20;
-const STEP_MS = 115;
+const BASE_STEP_MS = 120;
+const BOOST_STEP_MS = 75;
 
 const DELTAS: Record<Direction, { dx: number; dy: number }> = {
   up: { dx: 0, dy: -1 },
@@ -47,7 +56,6 @@ export class SnakeMpEngine implements ArcadeGameEngine {
   private headline = 'Arena Snake Neon — Última cobra viva vence!';
   private snakes: SnakeEntity[] = [];
   private foods: Array<{ x: number; y: number }> = [];
-  private accumMs = 0;
   private rngState = 12345;
 
   constructor() {
@@ -63,7 +71,6 @@ export class SnakeMpEngine implements ArcadeGameEngine {
     this.botEnabled = options.botEnabled;
     this.rngState = (options.seed ?? 4242) >>> 0;
     this.status = 'ready';
-    this.accumMs = 0;
     this.headline = 'Snake Multiplayer — Coma frutas e elimine adversários!';
 
     this.snakes = [
@@ -74,7 +81,9 @@ export class SnakeMpEngine implements ArcadeGameEngine {
         isBot: false,
         alive: true,
         dir: 'right',
-        nextDir: 'right',
+        dirQueue: [],
+        boosting: false,
+        moveAccumMs: 0,
         segments: [
           { x: 5, y: 4 },
           { x: 4, y: 4 },
@@ -90,7 +99,9 @@ export class SnakeMpEngine implements ArcadeGameEngine {
         isBot: this.botEnabled,
         alive: true,
         dir: 'left',
-        nextDir: 'left',
+        dirQueue: [],
+        boosting: false,
+        moveAccumMs: 0,
         segments: [
           { x: GRID_W - 6, y: GRID_H - 5 },
           { x: GRID_W - 5, y: GRID_H - 5 },
@@ -110,7 +121,9 @@ export class SnakeMpEngine implements ArcadeGameEngine {
           isBot: true,
           alive: true,
           dir: 'down',
-          nextDir: 'down',
+          dirQueue: [],
+          boosting: false,
+          moveAccumMs: 0,
           segments: [
             { x: GRID_W - 6, y: 4 },
             { x: GRID_W - 6, y: 3 },
@@ -126,7 +139,9 @@ export class SnakeMpEngine implements ArcadeGameEngine {
           isBot: true,
           alive: true,
           dir: 'up',
-          nextDir: 'up',
+          dirQueue: [],
+          boosting: false,
+          moveAccumMs: 0,
           segments: [
             { x: 5, y: GRID_H - 5 },
             { x: 5, y: GRID_H - 4 },
@@ -142,11 +157,14 @@ export class SnakeMpEngine implements ArcadeGameEngine {
     for (let i = 0; i < 3; i++) this.spawnFood();
   }
 
-  private isOccupied(x: number, y: number): boolean {
+  private isOccupied(x: number, y: number, ignoreVacatingTails = false): boolean {
     if (x < 0 || y < 0 || x >= GRID_W || y >= GRID_H) return true;
     for (const s of this.snakes) {
       if (!s.alive) continue;
-      if (s.segments.some((seg) => seg.x === x && seg.y === y)) return true;
+      const limit = ignoreVacatingTails && s.grow === 0 ? s.segments.length - 1 : s.segments.length;
+      for (let i = 0; i < limit; i++) {
+        if (s.segments[i]!.x === x && s.segments[i]!.y === y) return true;
+      }
     }
     return false;
   }
@@ -155,7 +173,7 @@ export class SnakeMpEngine implements ArcadeGameEngine {
     for (let attempt = 0; attempt < 60; attempt++) {
       const x = Math.floor(this.rand() * GRID_W);
       const y = Math.floor(this.rand() * GRID_H);
-      if (!this.isOccupied(x, y) && !this.foods.some((f) => f.x === x && f.y === y)) {
+      if (!this.isOccupied(x, y, false) && !this.foods.some((f) => f.x === x && f.y === y)) {
         this.foods.push({ x, y });
         return;
       }
@@ -175,6 +193,18 @@ export class SnakeMpEngine implements ArcadeGameEngine {
       this.start();
       return;
     }
+    const snake = this.snakes.find((s) => s.slot === input.slot);
+    if (!snake) return;
+
+    if (input.button === 'A' || input.button === 'B') {
+      if (input.pressed && snake.isBot) {
+        snake.isBot = false;
+        snake.name = `P${snake.slot + 1}`;
+      }
+      snake.boosting = input.pressed;
+      return;
+    }
+
     if (!input.pressed) return;
     if (
       input.button !== 'up' &&
@@ -184,15 +214,15 @@ export class SnakeMpEngine implements ArcadeGameEngine {
     ) {
       return;
     }
-    let snake = this.snakes.find((s) => s.slot === input.slot);
-    // If a 3rd/4th human presses direction on a bot slot, take over that snake!
-    if (snake && snake.isBot) {
+    if (snake.isBot) {
       snake.isBot = false;
       snake.name = `P${snake.slot + 1}`;
     }
-    if (!snake || !snake.alive) return;
-    if (OPPOSITE[snake.dir] !== input.button) {
-      snake.nextDir = input.button;
+    if (!snake.alive) return;
+
+    const refDir = snake.dirQueue.length > 0 ? snake.dirQueue[snake.dirQueue.length - 1]! : snake.dir;
+    if (OPPOSITE[refDir] !== input.button && refDir !== input.button && snake.dirQueue.length < 2) {
+      snake.dirQueue.push(input.button);
     }
   }
 
@@ -204,7 +234,7 @@ export class SnakeMpEngine implements ArcadeGameEngine {
     const safe = candidates.filter((d) => {
       const nx = head.x + DELTAS[d].dx;
       const ny = head.y + DELTAS[d].dy;
-      return !this.isOccupied(nx, ny);
+      return !this.isOccupied(nx, ny, true);
     });
     if (safe.length === 0) return s.dir;
     const targetFood = this.foods[0];
@@ -226,18 +256,28 @@ export class SnakeMpEngine implements ArcadeGameEngine {
 
   step(dtMs: number): void {
     if (this.status !== 'playing') return;
-    this.accumMs += dtMs;
-    if (this.accumMs < STEP_MS) return;
-    this.accumMs -= STEP_MS;
 
-    const plannedHeads = new Map<number, { x: number; y: number }>();
-
+    const movingSnakes: SnakeEntity[] = [];
     for (const s of this.snakes) {
       if (!s.alive) continue;
-      if (s.isBot) {
-        s.nextDir = this.chooseBotDirection(s);
+      s.moveAccumMs += dtMs;
+      const threshold = s.boosting ? BOOST_STEP_MS : BASE_STEP_MS;
+      if (s.moveAccumMs >= threshold) {
+        s.moveAccumMs -= threshold;
+        movingSnakes.push(s);
       }
-      s.dir = s.nextDir;
+    }
+    if (movingSnakes.length === 0) return;
+
+    // Pass 1: Plan next heads for all snakes moving on this tick
+    const plannedHeads = new Map<number, { x: number; y: number }>();
+    for (const s of movingSnakes) {
+      if (s.isBot) {
+        s.dir = this.chooseBotDirection(s);
+      } else if (s.dirQueue.length > 0) {
+        const nextD = s.dirQueue.shift()!;
+        if (OPPOSITE[s.dir] !== nextD) s.dir = nextD;
+      }
       const head = s.segments[0]!;
       plannedHeads.set(s.slot, {
         x: head.x + DELTAS[s.dir].dx,
@@ -245,25 +285,32 @@ export class SnakeMpEngine implements ArcadeGameEngine {
       });
     }
 
-    for (const s of this.snakes) {
-      if (!s.alive) continue;
+    // Pass 2: Evaluate all wall, body & simultaneous head-on collisions against pre-move state
+    const doomed = new Set<number>();
+    for (const s of movingSnakes) {
       const next = plannedHeads.get(s.slot)!;
-      if (this.isOccupied(next.x, next.y)) {
-        s.alive = false;
+      if (this.isOccupied(next.x, next.y, true)) {
+        doomed.add(s.slot);
         continue;
       }
-      // Head-on collision with another snake
-      for (const other of this.snakes) {
-        if (other.slot !== s.slot && other.alive) {
-          const oh = plannedHeads.get(other.slot);
-          if (oh && oh.x === next.x && oh.y === next.y) {
-            s.alive = false;
-            other.alive = false;
+      for (const other of movingSnakes) {
+        if (other.slot !== s.slot) {
+          const oh = plannedHeads.get(other.slot)!;
+          if (oh.x === next.x && oh.y === next.y) {
+            doomed.add(s.slot);
+            doomed.add(other.slot);
           }
         }
       }
-      if (!s.alive) continue;
+    }
 
+    // Pass 3: Apply deaths, movements, and food pickups
+    for (const s of movingSnakes) {
+      if (doomed.has(s.slot)) {
+        s.alive = false;
+        continue;
+      }
+      const next = plannedHeads.get(s.slot)!;
       s.segments.unshift(next);
       const foodIdx = this.foods.findIndex((f) => f.x === next.x && f.y === next.y);
       if (foodIdx !== -1) {
@@ -299,7 +346,7 @@ export class SnakeMpEngine implements ArcadeGameEngine {
     return {
       width: GRID_W,
       height: GRID_H,
-      foods: this.foods,
+      foods: this.foods.map((f) => ({ ...f })),
       snakes: this.snakes.map((s) => ({
         slot: s.slot,
         name: s.name,
@@ -307,7 +354,7 @@ export class SnakeMpEngine implements ArcadeGameEngine {
         isBot: s.isBot,
         alive: s.alive,
         score: s.score,
-        segments: s.segments,
+        segments: s.segments.map((seg) => ({ ...seg })),
       })),
     };
   }
