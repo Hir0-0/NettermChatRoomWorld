@@ -150,7 +150,7 @@
     "kind": "native",
     "category": "Arcade",
     "accent": "#F25430",
-    "description": "Hub unificado de jogos nativos LAN (CyberBomb v2 + expansão Etapa 5) e Emuladores WebAssembly (GBA, SNES, Arcade) com Save States no servidor e Controle /pad.",
+    "description": "Hub unificado de jogos nativos LAN (CyberBomb v2 + expansão Etapa 5) e Emuladores WebAssembly (GBA, SNES, PlayStation 1) com Save States no servidor e Controle /pad.",
     "defaultWidth": 1040,
     "defaultHeight": 700,
     "builtin": true

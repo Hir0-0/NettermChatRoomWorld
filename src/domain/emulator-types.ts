@@ -1,11 +1,11 @@
 /**
  * Pure REA Domain types and system catalog for WebAssembly Emulators
- * (GBA, SNES, Arcade Clássicos) and Server-Side Save States.
+ * (GBA, SNES, PlayStation 1 / PS1) and Server-Side Save States.
  */
 
-export type EmulatorSystemId = 'gba' | 'snes' | 'arcade';
+export type EmulatorSystemId = 'gba' | 'snes' | 'psx';
 
-export const ALL_EMULATOR_SYSTEMS: readonly EmulatorSystemId[] = ['gba', 'snes', 'arcade'];
+export const ALL_EMULATOR_SYSTEMS: readonly EmulatorSystemId[] = ['gba', 'snes', 'psx'];
 
 export const MAX_SAVE_STATE_SLOTS = 5;
 export const MAX_SAVE_STATE_BYTES = 16 * 1024 * 1024; // 16 MiB per state slot
@@ -43,14 +43,14 @@ export const EMULATOR_SYSTEM_CATALOG: readonly EmulatorSystemInfo[] = [
     description: 'Núcleo WebAssembly Snes9x — clássico 16-bit com D-Pad + A/B/X/Y/L/R completo.',
   },
   {
-    id: 'arcade',
-    name: 'Arcade Clássicos (MAME / FBA)',
-    shortName: 'Arcade',
-    ejsCore: 'arcade',
-    extensions: ['.zip', '.7z'],
+    id: 'psx',
+    name: 'PlayStation 1 (PS1)',
+    shortName: 'PS1',
+    ejsCore: 'psx',
+    extensions: ['.chd', '.pbp', '.iso', '.bin', '.img', '.cue', '.zip'],
     padLayout: 'arcade_full',
     accent: '#F2A03D',
-    description: 'Núcleo WebAssembly FBNeo / MAME — fliperamas clássicos com filtro CRT opcional.',
+    description: 'Núcleo WebAssembly PCSX-ReARMed — suporta .chd, .pbp, .iso, .bin, .img e .zip (com BIOS opcional).',
   },
 ];
 

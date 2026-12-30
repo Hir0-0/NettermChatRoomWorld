@@ -4,7 +4,7 @@
  * Groups inside a single desktop app:
  *  - Catálogo Unificado (extensible via CyberdeckOS.registerArcadeGame for Stage 5 native games)
  *  - CyberBomb v2 (embedded SNES Bomberman arena + Bots + 3 Arenas)
- *  - Emuladores WebAssembly (GBA, SNES, Arcade Clássicos via EmulatorJS):
+ *  - Emuladores WebAssembly (GBA, SNES, PlayStation 1 via EmulatorJS):
  *      * Local PC ROM loading in browser memory (zero permanent upload)
  *      * Server-side Save States (5 slots per game via /api/emulators/saves)
  *      * CRT/Scanlines filter, Cyberdeck Bezel, Fullscreen mode
@@ -92,9 +92,33 @@
     activeTab: 'catalog', // 'catalog' | 'cyberbomb' | 'arcade' | 'emulators'
     bombermanMounted: false,
     systems: [
-      { id: 'gba', name: 'Game Boy Advance (GBA)', shortName: 'GBA', ejsCore: 'gba', extensions: ['.gba', '.gb', '.gbc', '.zip'], accent: '#05AFF2' },
-      { id: 'snes', name: 'Super Nintendo (SNES)', shortName: 'SNES', ejsCore: 'snes', extensions: ['.sfc', '.smc', '.fig', '.zip'], accent: '#54D930' },
-      { id: 'arcade', name: 'Arcade Clássicos (MAME/FBA)', shortName: 'Arcade', ejsCore: 'arcade', extensions: ['.zip', '.7z'], accent: '#F2A03D' },
+      {
+        id: 'gba',
+        name: 'Game Boy Advance (GBA)',
+        shortName: 'GBA',
+        ejsCore: 'gba',
+        extensions: ['.gba', '.gb', '.gbc', '.zip'],
+        accent: '#05AFF2',
+        description: 'Portátil 32-bit (mGBA). Suporta .gba, .gb, .gbc e .zip.',
+      },
+      {
+        id: 'snes',
+        name: 'Super Nintendo (SNES)',
+        shortName: 'SNES',
+        ejsCore: 'snes',
+        extensions: ['.sfc', '.smc', '.fig', '.zip'],
+        accent: '#54D930',
+        description: 'Console 16-bit (Snes9x). Suporta .sfc, .smc, .fig e .zip.',
+      },
+      {
+        id: 'psx',
+        name: 'PlayStation 1 (PS1)',
+        shortName: 'PS1',
+        ejsCore: 'psx',
+        extensions: ['.chd', '.pbp', '.iso', '.bin', '.img', '.cue', '.zip'],
+        accent: '#F2A03D',
+        description: 'Console PlayStation 1 (PCSX-ReARMed). Suporta .chd, .pbp, .iso, .bin, .img, .cue e .zip + BIOS opcional.',
+      },
     ],
     arcadeCatalog: STAGE5_NATIVE_GAMES.slice(),
     arcadeState: null,
@@ -107,6 +131,8 @@
     romFileName: '',
     romBuffer: null,
     romSessionUrl: '',
+    biosBuffer: null,
+    biosFileName: '',
     pendingBootSeq: 0,
     sentBootSeq: 0,
     gameKey: '',
@@ -651,19 +677,23 @@
     st.sentBootSeq = st.pendingBootSeq;
     const sys = getSystemInfo(st.selectedSystem);
     const copy = st.romBuffer.slice(0);
-    iframe.contentWindow.postMessage(
-      {
-        type: 'ejs:boot',
-        core: sys.ejsCore,
-        fileName: st.romFileName || `${st.gameTitle || 'rom'}.gba`,
-        gameTitle: st.gameTitle,
-        loaderBase: st.loaderBase,
-        romBuffer: copy,
-        crtEnabled: st.crtEnabled,
-      },
-      window.location.origin,
-      [copy],
-    );
+    const payload = {
+      type: 'ejs:boot',
+      core: sys.ejsCore,
+      fileName: st.romFileName || `${st.gameTitle || 'rom'}.gba`,
+      gameTitle: st.gameTitle,
+      loaderBase: st.loaderBase,
+      romBuffer: copy,
+      crtEnabled: st.crtEnabled,
+    };
+    const transfer = [copy];
+    if (sys.ejsCore === 'psx' && st.biosBuffer) {
+      const biosCopy = st.biosBuffer.slice(0);
+      payload.biosBuffer = biosCopy;
+      payload.biosFileName = st.biosFileName;
+      transfer.push(biosCopy);
+    }
+    iframe.contentWindow.postMessage(payload, window.location.origin, transfer);
   }
 
   function bootCurrentRomInFrame() {
@@ -683,7 +713,33 @@
     const lower = String(fileName || '').toLowerCase();
     if (lower.endsWith('.gba') || lower.endsWith('.gb') || lower.endsWith('.gbc')) return 'gba';
     if (lower.endsWith('.sfc') || lower.endsWith('.smc') || lower.endsWith('.fig')) return 'snes';
+    if (
+      lower.endsWith('.chd') ||
+      lower.endsWith('.pbp') ||
+      lower.endsWith('.iso') ||
+      lower.endsWith('.bin') ||
+      lower.endsWith('.img') ||
+      lower.endsWith('.cue')
+    ) {
+      return 'psx';
+    }
     return st.selectedSystem;
+  }
+
+  async function handleBiosFileSelected(file) {
+    if (!file) return;
+    const buf = await file.arrayBuffer();
+    st.biosBuffer = buf;
+    st.biosFileName = file.name;
+    const biosBtn = st.root?.querySelector('#ah-btn-pick-bios');
+    if (biosBtn) {
+      biosBtn.textContent = `💿 BIOS: ${file.name.slice(0, 18)}`;
+      biosBtn.classList.add('btn--primary');
+    }
+    showToast(`BIOS PS1 carregada (${file.name} · ${formatBytes(file.size)}).`);
+    if (st.romBuffer && st.selectedSystem === 'psx') {
+      bootCurrentRomInFrame();
+    }
   }
 
   async function handleRomFileSelected(file) {
@@ -707,7 +763,8 @@
     const nameEl = st.root?.querySelector('#ah-rom-name');
     const metaEl = st.root?.querySelector('#ah-rom-meta');
     if (nameEl) nameEl.textContent = file.name;
-    if (metaEl) metaEl.textContent = `${st.selectedSystem.toUpperCase()} · ${formatBytes(file.size)} · Memória Local (Blob URL)`;
+    const biosTag = st.selectedSystem === 'psx' && st.biosFileName ? ` · BIOS: ${st.biosFileName}` : '';
+    if (metaEl) metaEl.textContent = `${st.selectedSystem.toUpperCase()} · ${formatBytes(file.size)} · Memória Local (Blob URL)${biosTag}`;
 
     publishPadProfileForTab('emulators');
     await refreshServerSaves();
@@ -744,6 +801,27 @@
   }
 
   // ================= RENDERING HELPERS =================
+  function syncSystemUiHints() {
+    const info = getSystemInfo(st.selectedSystem);
+    const acceptEl = st.root?.querySelector('#ah-rom-input');
+    if (acceptEl && info?.extensions) {
+      acceptEl.setAttribute('accept', info.extensions.join(','));
+    }
+    const biosBtn = st.root?.querySelector('#ah-btn-pick-bios');
+    if (biosBtn) {
+      biosBtn.classList.toggle('is-hidden', st.selectedSystem !== 'psx');
+    }
+    if (!st.romBuffer) {
+      const metaEl = st.root?.querySelector('#ah-rom-meta');
+      if (metaEl && info) {
+        metaEl.textContent =
+          st.selectedSystem === 'psx'
+            ? 'Escolha .chd, .pbp, .iso, .bin, .img, .cue ou .zip (BIOS PS1 opcional)'
+            : `Escolha ${(info.extensions || []).join(', ')} do PC`;
+      }
+    }
+  }
+
   function renderSystemPills() {
     const wrap = st.root?.querySelector('#ah-sys-pills');
     if (!wrap) return;
@@ -757,16 +835,14 @@
       )
       .join('');
 
+    syncSystemUiHints();
+
     wrap.querySelectorAll('[data-emu-sys]').forEach((btn) => {
       btn.addEventListener('click', () => {
         st.selectedSystem = btn.dataset.emuSys;
         renderSystemPills();
         publishPadProfileForTab('emulators');
-        const acceptEl = st.root?.querySelector('#ah-rom-input');
         const info = getSystemInfo(st.selectedSystem);
-        if (acceptEl && info.extensions) {
-          acceptEl.setAttribute('accept', info.extensions.join(','));
-        }
         const bezelLabel = st.root?.querySelector('#ah-bezel-sys');
         if (bezelLabel) bezelLabel.textContent = info.name.toUpperCase();
         if (st.romBuffer) {
@@ -892,7 +968,7 @@
 
         <div class="ah-section-head">
           <h3>👾 Emuladores WebAssembly (ROM Local + Save States no Servidor)</h3>
-          <span>GBA · SNES · Arcade</span>
+          <span>GBA · SNES · PS1</span>
         </div>
         <div class="ah-grid">
           ${emuCardsHtml}
@@ -915,7 +991,7 @@
             <button type="button" class="ah-tab is-active" data-ah-tab="catalog">🕹️ Catálogo</button>
             <button type="button" class="ah-tab" data-ah-tab="cyberbomb">💣 CyberBomb v2</button>
             <button type="button" class="ah-tab" data-ah-tab="arcade">🎮 Jogos Nativos (6)</button>
-            <button type="button" class="ah-tab" data-ah-tab="emulators">👾 Emuladores (GBA · SNES · Arcade)</button>
+            <button type="button" class="ah-tab" data-ah-tab="emulators">👾 Emuladores (GBA · SNES · PS1)</button>
           </div>
           <div class="ah-nav-status">
             <span class="ah-chip${initialPads.length > 0 ? ' is-green' : ''}" id="ah-gamepad-chip">🎮 ${initialPads.length} USB/BT</span>
@@ -999,10 +1075,14 @@
               <div class="ah-rom-bar" id="ah-rom-dropzone">
                 <div class="ah-rom-info">
                   <span class="ah-rom-name" id="ah-rom-name">Nenhuma ROM carregada</span>
-                  <span style="color:#8ea696" id="ah-rom-meta">Escolha .gba, .gb, .gbc, .sfc, .smc ou .zip do PC</span>
+                  <span style="color:#8ea696" id="ah-rom-meta">Escolha .gba, .sfc, .smc, .chd, .pbp, .iso, .bin ou .zip do PC</span>
                 </div>
-                <input type="file" id="ah-rom-input" accept=".gba,.gb,.gbc,.sfc,.smc,.fig,.zip,.7z" class="is-hidden" />
-                <button type="button" class="btn btn--primary btn--sm" id="ah-btn-pick-rom">📂 Escolher ROM do PC</button>
+                <input type="file" id="ah-rom-input" accept=".gba,.gb,.gbc,.sfc,.smc,.fig,.chd,.pbp,.iso,.bin,.img,.cue,.zip" class="is-hidden" />
+                <input type="file" id="ah-bios-input" accept=".bin,.rom" class="is-hidden" />
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                  <button type="button" class="btn btn--sm is-hidden" id="ah-btn-pick-bios" title="Opcional: selecione scph5501.bin / PSXONPSP660.bin para máxima compatibilidade PS1 (HLE BIOS já funciona sem arquivo)">💿 BIOS PS1 (opcional)</button>
+                  <button type="button" class="btn btn--primary btn--sm" id="ah-btn-pick-rom">📂 Escolher ROM do PC</button>
+                </div>
               </div>
 
               <div class="ah-cabinet has-bezel" id="ah-cabinet">
@@ -1117,13 +1197,20 @@
       window.open(st.padUrl || `${window.location.origin}/pad`, '_blank', 'noopener,noreferrer');
     });
 
-    // ROM File Picker & Drag-and-Drop
+    // ROM & optional PS1 BIOS File Picker + Drag-and-Drop
     const romInput = container.querySelector('#ah-rom-input');
+    const biosInput = container.querySelector('#ah-bios-input');
     const dropzone = container.querySelector('#ah-rom-dropzone');
     container.querySelector('#ah-btn-pick-rom')?.addEventListener('click', () => romInput?.click());
     romInput?.addEventListener('change', (ev) => {
       const file = ev.target.files?.[0];
       if (file) void handleRomFileSelected(file);
+      ev.target.value = '';
+    });
+    container.querySelector('#ah-btn-pick-bios')?.addEventListener('click', () => biosInput?.click());
+    biosInput?.addEventListener('change', (ev) => {
+      const file = ev.target.files?.[0];
+      if (file) void handleBiosFileSelected(file);
       ev.target.value = '';
     });
 

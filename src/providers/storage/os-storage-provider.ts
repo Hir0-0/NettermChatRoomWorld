@@ -51,6 +51,12 @@ const EXT_MIME: Record<string, string> = {
   '.smc': 'application/octet-stream',
   '.sfc': 'application/octet-stream',
   '.fig': 'application/octet-stream',
+  '.chd': 'application/octet-stream',
+  '.pbp': 'application/octet-stream',
+  '.iso': 'application/octet-stream',
+  '.bin': 'application/octet-stream',
+  '.img': 'application/octet-stream',
+  '.cue': 'application/octet-stream',
 };
 
 export function inferStorageMime(fileName: string): string {

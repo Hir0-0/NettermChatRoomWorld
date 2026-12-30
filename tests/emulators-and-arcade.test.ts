@@ -22,7 +22,7 @@ describe('Stage 2 (v2) — Unified Arcade Hub, WebAssembly Emulators & Server Sa
 
     const store = new LocalEmulatorSaveStateStore(tmpDir);
     const systems = store.listSystems();
-    expect(systems.map((s) => s.id)).toEqual(['gba', 'snes', 'arcade']);
+    expect(systems.map((s) => s.id)).toEqual(['gba', 'snes', 'psx']);
 
     // Path traversal sanitization check
     expect(sanitizeGameKey('../../etc/passwd')).toBe('etc_passwd');
@@ -102,12 +102,15 @@ describe('Stage 2 (v2) — Unified Arcade Hub, WebAssembly Emulators & Server Sa
     const sysRes = await fetch(`${addr.url}/api/emulators/systems`);
     const sysJson = (await sysRes.json()) as {
       ok: boolean;
-      systems: Array<{ id: string; ejsCore: string }>;
+      systems: Array<{ id: string; ejsCore: string; extensions: string[] }>;
       loaderBase: string;
     };
     expect(sysRes.status).toBe(200);
     expect(sysJson.ok).toBe(true);
-    expect(sysJson.systems.map((s) => s.id)).toEqual(['gba', 'snes', 'arcade']);
+    expect(sysJson.systems.map((s) => s.id)).toEqual(['gba', 'snes', 'psx']);
+    const psxSys = sysJson.systems.find((s) => s.id === 'psx');
+    expect(psxSys?.ejsCore).toBe('psx');
+    expect(psxSys?.extensions).toEqual(expect.arrayContaining(['.chd', '.pbp', '.iso', '.bin', '.zip']));
     expect(sysJson.loaderBase).toBeTruthy();
 
     // 4. POST /api/emulators/saves (raw binary upload)
@@ -202,7 +205,25 @@ describe('Stage 2 (v2) — Unified Arcade Hub, WebAssembly Emulators & Server Sa
     expect(romGetRange.status).toBe(206);
     expect(await romGetRange.text()).toBe('GBA-HEADER');
 
-    // 11. Bug 2 regression checks: fresh iframe recreation, local Blob URL, EJS_disableDatabases, ZIP support & 15s diagnostic timeout
+    // 11. PS1 (psx) Save State persistence via HTTP route
+    const psxState = Buffer.from('PSX-SAVE-STATE-SYMPHONY-OF-THE-NIGHT', 'utf8');
+    const savePsxRes = await fetch(`${addr.url}/api/emulators/saves`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-Game-Key': 'psx_castlevania_sotn',
+        'X-System': 'psx',
+        'X-Game-Title': 'Castlevania Symphony of the Night',
+        'X-Slot': '1',
+      },
+      body: psxState,
+    });
+    expect(savePsxRes.status).toBe(201);
+    const loadPsxRes = await fetch(`${addr.url}/api/emulators/saves/psx_castlevania_sotn/1?raw=1`);
+    expect(loadPsxRes.status).toBe(200);
+    expect(Buffer.from(await loadPsxRes.arrayBuffer()).equals(psxState)).toBe(true);
+
+    // 12. Regression checks: fresh iframe recreation, local Blob URL, EJS_disableDatabases, ZIP/PS1 BIOS & diagnostic timeouts
     const frameJsRes = await fetch(`${addr.url}/os/emulator-frame.js`);
     const frameJs = await frameJsRes.text();
     expect(frameJs).not.toContain('window.EJS_defaultControls =');
@@ -210,13 +231,17 @@ describe('Stage 2 (v2) — Unified Arcade Hub, WebAssembly Emulators & Server Sa
     expect(frameJs).toContain('window.EJS_startOnLoaded = false');
     expect(frameJs).toContain('window.EJS_threads = false');
     expect(frameJs).toContain('URL.createObjectURL(romBlob)');
+    expect(frameJs).toContain('window.EJS_biosUrl = biosObjectUrl');
     expect(frameJs).toContain('DIAGNOSTIC_TIMEOUT_MS = 15000');
+    expect(frameJs).toContain('PSX_DIAGNOSTIC_TIMEOUT_MS = 30000');
     expect(frameJs).toContain('extractRomFromZipIfApplicable');
 
     const hubJsRes = await fetch(`${addr.url}/os/arcade-hub-app.js`);
     const hubJs = await hubJsRes.text();
     expect(hubJs).toContain('function recreateEmulatorIframe()');
     expect(hubJs).toContain('oldIframe.remove()');
+    expect(hubJs).toContain('ah-btn-pick-bios');
+    expect(hubJs).toContain("ejsCore: 'psx'");
 
     const frameHtmlRes = await fetch(`${addr.url}/emulator-frame`);
     const frameHtmlLatest = await frameHtmlRes.text();

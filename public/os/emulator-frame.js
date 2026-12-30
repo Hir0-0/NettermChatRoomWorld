@@ -1,20 +1,35 @@
 /**
  * Isolated EmulatorJS WebAssembly Runtime Frame (Fresh iframe per boot).
  *
- * Bug 2 Fixes:
- *  - Always runs inside a freshly created <iframe> destroyed/recreated from scratch on every ROM load or Restart.
- *  - Receives ROM ArrayBuffer via postMessage, supports direct .gba/.gb/.gbc/.smc/.sfc AND .zip extraction
- *    (keeping Arcade romsets zipped as required by FBNeo/MAME), and creates the Blob URL locally right before
- *    injecting loader.js — revoking it ONLY on beforeunload.
- *  - Disables problematic EmulatorJS IndexedDB caching (window.EJS_disableDatabases = true) + clears stale EJS DBs.
- *  - Runs a 15-second diagnostic timeout that surfaces real failure causes (WASM CDN failure, corrupt HTML/format,
- *    network error) instead of hanging infinitely on "Carregando dados do jogo".
+ * Supports:
+ *  - GBA (mGBA: .gba, .gb, .gbc, .zip)
+ *  - SNES (Snes9x: .sfc, .smc, .fig, .zip)
+ *  - PlayStation 1 / PS1 (PCSX-ReARMed `psx`: .chd, .pbp, .iso, .bin, .img, .cue, .zip + optional BIOS via EJS_biosUrl)
+ *
+ * Safeguards:
+ *  - Runs in a freshly created <iframe> on every ROM load or Restart (zero stale window.EJS_* globals).
+ *  - Creates local Blob URLs inside the iframe right before injecting loader.js and revokes ONLY on beforeunload.
+ *  - Disables problematic IndexedDB caching (window.EJS_disableDatabases = true) + clears stale EJS DBs.
+ *  - Diagnostic timeout (15s for GBA/SNES, 30s for larger PS1 disc images) shows real failure reason & Retry button.
  */
 (function () {
   'use strict';
 
   const DIAGNOSTIC_TIMEOUT_MS = 15000;
-  const EXTRACTABLE_ROM_EXTS = ['.gba', '.gb', '.gbc', '.sfc', '.smc', '.fig'];
+  const PSX_DIAGNOSTIC_TIMEOUT_MS = 30000;
+  const EXTRACTABLE_ROM_EXTS = [
+    '.gba',
+    '.gb',
+    '.gbc',
+    '.sfc',
+    '.smc',
+    '.fig',
+    '.chd',
+    '.pbp',
+    '.iso',
+    '.bin',
+    '.img',
+  ];
 
   const BUTTON_TO_RETRO_IDX = {
     B: 0,
@@ -49,11 +64,12 @@
   let booted = false;
   let gameStarted = false;
   let romObjectUrl = null;
+  let biosObjectUrl = null;
   let mountObserver = null;
   let diagTimer = null;
   let lastFetchError = '';
   let lastRuntimeError = '';
-  let currentBootMeta = { core: '', fileName: '', sizeBytes: 0, loaderBase: '' };
+  let currentBootMeta = { core: '', fileName: '', sizeBytes: 0, loaderBase: '', biosName: '' };
 
   function postParent(payload, transfer) {
     try {
@@ -90,9 +106,13 @@
     if (tEl) tEl.textContent = title || 'ERRO AO CARREGAR EMULADOR';
     if (mEl) mEl.textContent = message || 'Falha desconhecida ao carregar o núcleo ou a ROM.';
     if (metaEl) {
+      const sizeLabel =
+        currentBootMeta.sizeBytes >= 1024 * 1024
+          ? `${(currentBootMeta.sizeBytes / (1024 * 1024)).toFixed(2)} MB`
+          : `${currentBootMeta.sizeBytes} bytes`;
       const lines = [
-        `Arquivo: ${currentBootMeta.fileName || '—'} (${currentBootMeta.sizeBytes} bytes) · Núcleo: ${(currentBootMeta.core || '—').toUpperCase()}`,
-        `Loader: ${currentBootMeta.loaderBase || '—'}`,
+        `Arquivo: ${currentBootMeta.fileName || '—'} (${sizeLabel}) · Núcleo: ${(currentBootMeta.core || '—').toUpperCase()}`,
+        `BIOS: ${currentBootMeta.biosName || 'HLE Embutida (padrão)'} · Loader: ${currentBootMeta.loaderBase || '—'}`,
       ];
       if (extraMeta) lines.push(extraMeta);
       if (lastFetchError) lines.push(`Rede: ${lastFetchError}`);
@@ -109,33 +129,38 @@
 
   function armDiagnosticTimeout(phaseLabel) {
     clearDiagnosticTimer();
+    const timeoutMs =
+      currentBootMeta.core === 'psx' ? PSX_DIAGNOSTIC_TIMEOUT_MS : DIAGNOSTIC_TIMEOUT_MS;
+    const timeoutSec = Math.round(timeoutMs / 1000);
     diagTimer = setTimeout(() => {
       if (gameStarted) return;
       const stage = document.getElementById('ejs-stage');
       const hasStartBtn = Boolean(stage?.querySelector('.ejs_start_button'));
       if (hasStartBtn && phaseLabel === 'loader') {
-        // EmulatorJS is mounted and simply waiting for the user to click Play
         return;
       }
       const statusText = (stage?.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 140);
+      const psxHint =
+        currentBootMeta.core === 'psx'
+          ? ' Para jogos PS1, prefira imagens .chd, .pbp ou .iso (ou carregue a BIOS scph5501.bin no botão BIOS PS1).'
+          : '';
       const cause = lastFetchError
         ? `Falha de rede ao baixar núcleo WASM/dados: ${lastFetchError}`
         : lastRuntimeError
         ? `Exceção no núcleo WebAssembly: ${lastRuntimeError}`
-        : `Tempo limite de 15s atingido durante "${phaseLabel}". Verifique sua conexão com a CDN do EmulatorJS ou se a ROM está íntegra e no console correto (${(currentBootMeta.core || '').toUpperCase()}).`;
+        : `Tempo limite de ${timeoutSec}s atingido durante "${phaseLabel}". Verifique a conexão com a CDN do EmulatorJS ou a integridade da ROM (${(currentBootMeta.core || '').toUpperCase()}).${psxHint}`;
       showDiagnosticError(
-        'TIMEOUT DE CARREGAMENTO (15s)',
+        `TIMEOUT DE CARREGAMENTO (${timeoutSec}s)`,
         cause,
         statusText ? `Último estado exibido: "${statusText}"` : '',
       );
-    }, DIAGNOSTIC_TIMEOUT_MS);
+    }, timeoutMs);
   }
 
   function setCrt(enabled) {
     document.getElementById('emu-crt-layer')?.classList.toggle('is-on', Boolean(enabled));
   }
 
-  // Wrap fetch to record real network/CDN failures for 15s diagnostic reporting
   if (typeof window.fetch === 'function') {
     const origFetch = window.fetch.bind(window);
     window.fetch = async function wrappedFetch(input, init) {
@@ -155,7 +180,7 @@
     };
   }
 
-  // ================= ZERO-DEPENDENCY IN-MEMORY ZIP EXTRACTOR (GBA / SNES) =================
+  // ================= ZERO-DEPENDENCY IN-MEMORY ZIP EXTRACTOR (GBA / SNES / PS1) =================
   function isZipMagic(bytes) {
     return (
       bytes.length >= 22 &&
@@ -173,7 +198,7 @@
       .trimStart()
       .toLowerCase();
     if (head.startsWith('<!doctype html') || head.startsWith('<html')) {
-      return 'O arquivo selecionado é uma página HTML (download corrompido/bloqueado), não uma ROM válida.';
+      return 'O arquivo selecionado é uma página HTML (download corrompido/bloqueado), não uma ROM/disco válido.';
     }
     if (head.startsWith('{"ok":false') || head.startsWith('{"error":')) {
       return 'O arquivo selecionado contém uma resposta JSON de erro, não uma ROM válida.';
@@ -191,12 +216,15 @@
     return new Uint8Array(out);
   }
 
-  /**
-   * For GBA/SNES .zip files, extracts the ROM entry directly in memory so EmulatorJS never hangs
-   * trying to download/run external unzip workers on Blob URLs. Leaves Arcade .zip romsets intact.
-   */
+  function coreForExtension(ext, fallbackCore) {
+    if (ext === '.gba' || ext === '.gb' || ext === '.gbc') return 'gba';
+    if (ext === '.sfc' || ext === '.smc' || ext === '.fig') return 'snes';
+    if (ext === '.chd' || ext === '.pbp' || ext === '.iso' || ext === '.bin' || ext === '.img') return 'psx';
+    return fallbackCore;
+  }
+
   async function extractRomFromZipIfApplicable(rawBytes, core) {
-    if (core === 'arcade' || !isZipMagic(rawBytes)) {
+    if (!isZipMagic(rawBytes)) {
       return { bytes: rawBytes, extractedName: null, detectedCore: core };
     }
 
@@ -216,10 +244,13 @@
       let cdPos = view.getUint32(eocdOffset + 16, true);
       const decoder = new TextDecoder('utf-8', { fatal: false });
 
+      // Pick the largest matching ROM entry (avoids picking tiny track/metadata files inside multi-track PS1 zips)
+      let bestMatch = null;
       for (let i = 0; i < totalEntries; i++) {
         if (cdPos + 46 > rawBytes.length || view.getUint32(cdPos, true) !== 0x02014b50) break;
         const method = view.getUint16(cdPos + 10, true);
         const compSize = view.getUint32(cdPos + 20, true);
+        const uncompSize = view.getUint32(cdPos + 24, true);
         const nameLen = view.getUint16(cdPos + 28, true);
         const extraLen = view.getUint16(cdPos + 30, true);
         const commentLen = view.getUint16(cdPos + 32, true);
@@ -230,35 +261,36 @@
         const lower = entryName.toLowerCase();
         const matchedExt = EXTRACTABLE_ROM_EXTS.find((ext) => lower.endsWith(ext));
         if (!matchedExt) continue;
-
-        if (localOffset + 30 > rawBytes.length || view.getUint32(localOffset, true) !== 0x04034b50) continue;
-        const lNameLen = view.getUint16(localOffset + 26, true);
-        const lExtraLen = view.getUint16(localOffset + 28, true);
-        const dataStart = localOffset + 30 + lNameLen + lExtraLen;
-        const compSlice = rawBytes.subarray(dataStart, dataStart + compSize);
-
-        let extracted = null;
-        if (method === 0) {
-          extracted = compSlice.slice();
-        } else if (method === 8) {
-          extracted = await inflateRawBytes(compSlice);
+        if (!bestMatch || uncompSize > bestMatch.uncompSize) {
+          bestMatch = { method, compSize, uncompSize, localOffset, entryName, matchedExt };
         }
-        if (extracted && extracted.length > 0) {
-          const detectedCore =
-            matchedExt === '.gba' || matchedExt === '.gb' || matchedExt === '.gbc'
-              ? 'gba'
-              : matchedExt === '.sfc' || matchedExt === '.smc' || matchedExt === '.fig'
-              ? 'snes'
-              : core;
-          return {
-            bytes: extracted,
-            extractedName: entryName.split('/').pop() || entryName,
-            detectedCore,
-          };
+      }
+
+      if (bestMatch) {
+        const { method, compSize, localOffset, entryName, matchedExt } = bestMatch;
+        if (localOffset + 30 <= rawBytes.length && view.getUint32(localOffset, true) === 0x04034b50) {
+          const lNameLen = view.getUint16(localOffset + 26, true);
+          const lExtraLen = view.getUint16(localOffset + 28, true);
+          const dataStart = localOffset + 30 + lNameLen + lExtraLen;
+          const compSlice = rawBytes.subarray(dataStart, dataStart + compSize);
+
+          let extracted = null;
+          if (method === 0) {
+            extracted = compSlice.slice();
+          } else if (method === 8) {
+            extracted = await inflateRawBytes(compSlice);
+          }
+          if (extracted && extracted.length > 0) {
+            return {
+              bytes: extracted,
+              extractedName: entryName.split('/').pop() || entryName,
+              detectedCore: coreForExtension(matchedExt, core),
+            };
+          }
         }
       }
     } catch {
-      // Fallback: let EmulatorJS handle the original .zip blob directly
+      // Fallback: pass original .zip blob directly to EmulatorJS
     }
 
     return { bytes: rawBytes, extractedName: null, detectedCore: core };
@@ -276,9 +308,7 @@
           }
         }
       }
-    } catch {
-      // Safe no-op in browsers/contexts where indexedDB.databases() is unavailable
-    }
+    } catch {}
   }
 
   function injectVirtualInput(button, pressed, playerSlot) {
@@ -316,7 +346,6 @@
       } catch {}
     }
 
-    // Re-arm the 15s diagnostic timer when the user clicks Start inside EmulatorJS
     stage.addEventListener(
       'click',
       (ev) => {
@@ -351,7 +380,8 @@
 
     const requestedCore = msg.core || 'gba';
     const rawFileName =
-      msg.fileName || `${msg.gameTitle || 'rom'}.${requestedCore === 'gba' ? 'gba' : requestedCore === 'snes' ? 'sfc' : 'zip'}`;
+      msg.fileName ||
+      `${msg.gameTitle || 'rom'}.${requestedCore === 'gba' ? 'gba' : requestedCore === 'snes' ? 'sfc' : 'iso'}`;
     const loaderBase = (msg.loaderBase || 'https://cdn.emulatorjs.org/stable/data/').replace(/\/+$/, '') + '/';
     setCrt(msg.crtEnabled !== false);
 
@@ -366,6 +396,7 @@
       fileName: rawFileName,
       sizeBytes: rawBytes.byteLength,
       loaderBase,
+      biosName: msg.biosFileName || '',
     };
 
     const badFormatReason = looksLikeCorruptedHtmlOrJson(rawBytes);
@@ -374,16 +405,18 @@
       return;
     }
 
+    const sizeStr =
+      rawBytes.byteLength >= 1024 * 1024
+        ? `${(rawBytes.byteLength / (1024 * 1024)).toFixed(2)} MB`
+        : `${(rawBytes.byteLength / 1024).toFixed(1)} KB`;
     setIdleMessage(
       `PREPARANDO NÚCLEO ${String(requestedCore).toUpperCase()}...`,
-      `Processando "${rawFileName}" (${(rawBytes.byteLength / 1024).toFixed(1)} KB) em memória local...`,
+      `Processando "${rawFileName}" (${sizeStr}) em memória local...`,
       false,
     );
 
-    // Clear any previously stuck EmulatorJS IndexedDB caches before boot
     await clearStaleEmulatorDatabases();
 
-    // Extract .gba/.gb/.gbc/.sfc/.smc directly from .zip for GBA/SNES; keep Arcade .zip intact
     const prepared = await extractRomFromZipIfApplicable(rawBytes, requestedCore);
     const effectiveCore = prepared.detectedCore || requestedCore;
     const effectiveFileName = prepared.extractedName || rawFileName;
@@ -393,23 +426,35 @@
     currentBootMeta.fileName = effectiveFileName;
     currentBootMeta.sizeBytes = prepared.bytes.byteLength;
 
-    // Create local Blob URL immediately before injecting loader.js (revoked ONLY in beforeunload)
     if (romObjectUrl) {
       URL.revokeObjectURL(romObjectUrl);
       romObjectUrl = null;
     }
+    if (biosObjectUrl) {
+      URL.revokeObjectURL(biosObjectUrl);
+      biosObjectUrl = null;
+    }
+
     const romBlob = new Blob([prepared.bytes], { type: 'application/octet-stream' });
     romObjectUrl = URL.createObjectURL(romBlob);
+
+    if (msg.biosBuffer && msg.biosBuffer instanceof ArrayBuffer && msg.biosBuffer.byteLength > 0) {
+      const biosBlob = new Blob([msg.biosBuffer], { type: 'application/octet-stream' });
+      biosObjectUrl = URL.createObjectURL(biosBlob);
+    }
 
     window.EJS_player = '#ejs-stage';
     window.EJS_core = effectiveCore;
     window.EJS_gameName = gameTitle;
     window.EJS_gameUrl = romObjectUrl;
+    if (biosObjectUrl) {
+      window.EJS_biosUrl = biosObjectUrl;
+    }
     window.EJS_pathtodata = loaderBase;
-    window.EJS_disableDatabases = true; // Prevents infinite "Carregando dados do jogo" IndexedDB lockups
+    window.EJS_disableDatabases = true;
     window.EJS_disableLocalStorage = true;
-    window.EJS_startOnLoaded = false; // Avoids iframe AudioContext autoplay freeze
-    window.EJS_threads = false; // Works cleanly without SharedArrayBuffer COOP/COEP headers
+    window.EJS_startOnLoaded = false;
+    window.EJS_threads = false;
     window.EJS_color = '#54D930';
     window.EJS_backgroundColor = '#050806';
     window.EJS_AdUrl = '';
@@ -559,6 +604,10 @@
     if (romObjectUrl) {
       URL.revokeObjectURL(romObjectUrl);
       romObjectUrl = null;
+    }
+    if (biosObjectUrl) {
+      URL.revokeObjectURL(biosObjectUrl);
+      biosObjectUrl = null;
     }
     if (mountObserver) {
       try {

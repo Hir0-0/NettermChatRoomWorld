@@ -1,5 +1,5 @@
 /**
- * REA Storage Provider: Local disk Save State store for WebAssembly Emulators (GBA / SNES / Arcade).
+ * REA Storage Provider: Local disk Save State store for WebAssembly Emulators (GBA / SNES / PS1).
  *
  * Layout inside savesDir:
  *   <savesDir>/<safeGameKey>/slot-<N>.state

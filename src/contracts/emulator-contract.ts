@@ -40,7 +40,7 @@ export function parseSaveStateJsonRequest(raw: unknown): Result<SaveStateUploadR
 
   const rawSystem = typeof obj.system === 'string' ? obj.system.trim().toLowerCase() : '';
   if (!isValidEmulatorSystem(rawSystem)) {
-    return err(domainError('VALIDATION_ERROR', 'Sistema invalido. Use gba, snes ou arcade.'));
+    return err(domainError('VALIDATION_ERROR', 'Sistema invalido. Use gba, snes ou psx.'));
   }
 
   const slotRes = parseSlotNumber(obj.slot);
@@ -95,7 +95,7 @@ export function parseSaveStateBinaryMeta(params: {
 }): Result<SaveStateUploadRequest, DomainError> {
   const rawSystem = (params.system ?? '').trim().toLowerCase();
   if (!isValidEmulatorSystem(rawSystem)) {
-    return err(domainError('VALIDATION_ERROR', 'Sistema invalido. Use gba, snes ou arcade.'));
+    return err(domainError('VALIDATION_ERROR', 'Sistema invalido. Use gba, snes ou psx.'));
   }
   const slotRes = parseSlotNumber(params.slot);
   if (!slotRes.ok) return slotRes;
