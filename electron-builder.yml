@@ -1,0 +1,43 @@
+appId: com.adao.webos
+productName: Adao
+copyright: Uso Pessoal — Projeto Adão
+directories:
+  output: release
+  buildResources: electron
+asar: true
+files:
+  - dist/**/*
+  - public/**/*
+  - electron/**/*
+  - package.json
+  - "!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme}"
+  - "!**/node_modules/*/{test,__tests__,tests,powered-test,example,examples}"
+  - "!**/*.map"
+extraMetadata:
+  main: electron/main.mjs
+win:
+  icon: electron/icon.png
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Adao Web OS
+linux:
+  icon: electron/icon.png
+  category: Utility
+  target:
+    - AppImage
+    - dir
+mac:
+  icon: electron/icon.png
+  category: public.app-category.productivity
+  target:
+    - dmg

@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "description": "Adão — Web OS pessoal multi-dispositivo (single-user) com Comms TCP/P2P CifraChain PQC, CyberBrowser, Office, Arcade e arquitetura modular REA",
+  "author": "Hir0-0",
   "type": "module",
+  "main": "electron/main.mjs",
   "bin": {
     "adao": "./dist/main.js",
     "netterm-chat": "./dist/main.js"
@@ -15,6 +17,12 @@
     "test:watch": "vitest",
     "webos-personal": "tsx src/main.ts ui --profile personal",
     "webos-business": "tsx src/main.ts ui --profile business",
+    "desktop": "npm run build && electron . --profile personal",
+    "desktop:business": "npm run build && electron . --profile business",
+    "desktop:pack": "npm run build && electron-builder --dir",
+    "desktop:dist": "npm run build && electron-builder",
+    "desktop:dist:win": "npm run build && electron-builder --win",
+    "desktop:dist:linux": "npm run build && electron-builder --linux",
     "ui": "tsx src/main.ts ui --profile personal",
     "server": "tsx src/main.ts server",
     "client": "tsx src/main.ts client",
@@ -33,6 +41,8 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vitest": "^3.0.5"

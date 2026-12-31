@@ -48,16 +48,24 @@ Valide o ambiente rodando a suíte de testes:
 npm test
 ```
 
-### 2. Iniciar o Adão Web OS (Uso Pessoal ou Foco/Business)
+### 2. Iniciar o Adão Web OS (Navegador ou App Desktop Electron)
 ```bash
-# Modo pessoal completo (padrão)
+# Modo navegador — uso pessoal completo (padrão)
 npm run webos-personal
 
-# Modo foco/produtividade (mesmo binário, flag --profile business)
+# Modo navegador — foco/produtividade (mesmo binário, flag --profile business)
 npm run webos-business
+
+# App Desktop nativo (Electron — sobe o mesmo servidor REA em 0.0.0.0 mantendo celular + /pad ativos)
+npm run desktop
+npm run desktop:business
+
+# Gerar instalador/executável (saída em release/)
+npm run desktop:dist:win    # Windows (.exe NSIS + portátil)
+npm run desktop:dist:linux  # Linux (.AppImage)
 ```
 
-Abra `http://127.0.0.1:3000` no PC ou escaneie o **QR Code (Conectar Celular Wi-Fi)** na barra de tarefas pelo celular na mesma rede.
+Abra `http://127.0.0.1:3000` no PC (ou use direto a janela nativa no `npm run desktop`) e escaneie o **QR Code (Conectar Celular Wi-Fi)** na barra de tarefas pelo celular na mesma rede. Ao clicar no **X** da janela principal do Electron, o servidor embutido é encerrado de forma limpa e o aplicativo fecha imediatamente.
 
 ### 3. Testar Comms TCP/P2P Local (na Mesma Máquina em 1 Minuto)
 Abra **dois terminais** para experimentar o fluxo completo de pareamento E2EE:
