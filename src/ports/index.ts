@@ -131,3 +131,4 @@ export type {
   SessionImportOutput,
   SessionSnapshotPort,
 } from './session-snapshot-port.js';
+export type { HomelabCameraSnapshotOutput, HomelabPort } from './homelab-port.js';

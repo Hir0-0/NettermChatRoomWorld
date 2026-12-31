@@ -59,6 +59,9 @@ describe('Etapa 4 — Shell Instalável Electron (REA Embedded Runtime, LAN/Wi-F
     expect(pkgPaths.sessionSnapshotsDir).toBe(
       path.join('/home/user/.config/adao', '.netterm-chat', 'sessions'),
     );
+    expect(pkgPaths.homelabStorePath).toBe(
+      path.join('/home/user/.config/adao', '.netterm-chat', 'homelab.json'),
+    );
   });
 
   it('aplica políticas seguras de BrowserWindow, popups externos e menu da bandeja (Tray)', () => {

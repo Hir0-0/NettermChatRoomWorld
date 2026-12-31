@@ -10,6 +10,7 @@ import type { BombermanServicePort } from '../../../ports/bomberman-port.js';
 import type { RemoteBrowserPort } from '../../../ports/browser-port.js';
 import type { DeadDropStorePort } from '../../../ports/deaddrop-port.js';
 import type { EmulatorSaveStatePort } from '../../../ports/emulator-port.js';
+import type { HomelabPort } from '../../../ports/homelab-port.js';
 import type { PadHubServicePort } from '../../../ports/pad-port.js';
 import type { SessionSnapshotPort } from '../../../ports/session-snapshot-port.js';
 import type { TelemetryProviderPort } from '../../../ports/telemetry-port.js';
@@ -48,6 +49,7 @@ export interface HttpRouterContext {
   readonly osStorageProvider?: OsStorageProvider;
   readonly arcadeGamesService?: ArcadeGamesServicePort;
   readonly sessionSnapshotProvider?: SessionSnapshotPort;
+  readonly homelabProvider?: HomelabPort;
   readonly wifiBridge: WifiBridgePort;
   readonly publicDir: string;
   readonly host: string;

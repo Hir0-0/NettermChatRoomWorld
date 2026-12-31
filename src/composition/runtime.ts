@@ -14,6 +14,7 @@ import type {
   ArcadeGamesServicePort,
   BombermanServicePort,
   EmulatorSaveStatePort,
+  HomelabPort,
   PadHubServicePort,
   RemoteBrowserPort,
   SessionSnapshotPort,
@@ -34,6 +35,7 @@ import { CifraChainSandboxProvider } from '../providers/crypto/cifrachain-sandbo
 import { DeadDropStore } from '../providers/deaddrop/dead-drop-store.js';
 import { LocalEmulatorSaveStateStore } from '../providers/emulators/save-state-store.js';
 import { GitHubSessionProvider } from '../providers/github/github-session-provider.js';
+import { LocalHomelabProvider } from '../providers/homelab/local-homelab-provider.js';
 import { RssFeedProvider } from '../providers/rss/rss-feed-provider.js';
 import { LocalSessionSnapshotProvider } from '../providers/session/session-snapshot-provider.js';
 import { TelemetryProvider } from '../providers/telemetry/telemetry-provider.js';
@@ -135,6 +137,8 @@ export async function createWebUiRuntime(options: {
   arcadeGamesService?: ArcadeGamesServicePort;
   sessionSnapshotsDir?: string;
   sessionSnapshotProvider?: SessionSnapshotPort;
+  homelabStorePath?: string;
+  homelabProvider?: HomelabPort;
   publicDir?: string;
 }): Promise<{
   readonly profile: WebOsProfile;
@@ -154,6 +158,7 @@ export async function createWebUiRuntime(options: {
   readonly osStorageProvider: OsStorageProvider;
   readonly arcadeGamesService: ArcadeGamesServicePort;
   readonly sessionSnapshotProvider: SessionSnapshotPort;
+  readonly homelabProvider: HomelabPort;
 }> {
   const profile: WebOsProfile = options.profile === 'business' ? 'business' : 'personal';
   const crypto = new CifraChainCryptoProvider();
@@ -224,6 +229,12 @@ export async function createWebUiRuntime(options: {
       browserProvider,
       profile,
     });
+  const homelabProvider =
+    options.homelabProvider ??
+    new LocalHomelabProvider({
+      storePath:
+        options.homelabStorePath ?? path.join(process.cwd(), '.netterm-chat', 'homelab.json'),
+    });
 
   const server = new HttpUiServer({
     controller,
@@ -241,6 +252,7 @@ export async function createWebUiRuntime(options: {
     osStorageProvider,
     arcadeGamesService,
     sessionSnapshotProvider,
+    homelabProvider,
     publicDir: resolvedPublicDir,
     host: options.uiHost ?? '0.0.0.0',
     port: options.uiPort ?? 3000,
@@ -264,5 +276,6 @@ export async function createWebUiRuntime(options: {
     osStorageProvider,
     arcadeGamesService,
     sessionSnapshotProvider,
+    homelabProvider,
   };
 }

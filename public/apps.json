@@ -130,6 +130,19 @@
     "builtin": true
   },
   {
+    "id": "homelab",
+    "name": "HomeLab // Laboratório Doméstico",
+    "shortName": "HomeLab",
+    "icon": "📡",
+    "kind": "native",
+    "category": "Rede LAN",
+    "accent": "#05AFF2",
+    "description": "Descoberta de dispositivos LAN (ARP + TCP Probe), diagnóstico do roteador/gateway e visualização de câmeras IP (HTTP/MJPEG nativo + RTSP via sidecar Python opcional).",
+    "defaultWidth": 900,
+    "defaultHeight": 600,
+    "builtin": true
+  },
+  {
     "id": "cifralab",
     "name": "CifraLab // Sandbox PQC",
     "shortName": "CifraLab",

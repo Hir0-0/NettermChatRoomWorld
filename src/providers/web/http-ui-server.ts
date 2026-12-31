@@ -13,6 +13,7 @@ import type { BombermanServicePort } from '../../ports/bomberman-port.js';
 import type { RemoteBrowserPort } from '../../ports/browser-port.js';
 import type { DeadDropStorePort } from '../../ports/deaddrop-port.js';
 import type { EmulatorSaveStatePort } from '../../ports/emulator-port.js';
+import type { HomelabPort } from '../../ports/homelab-port.js';
 import type { PadHubServicePort } from '../../ports/pad-port.js';
 import type { SessionSnapshotPort } from '../../ports/session-snapshot-port.js';
 import type { TelemetryProviderPort } from '../../ports/telemetry-port.js';
@@ -28,6 +29,7 @@ import type { OpenMeteoProvider } from '../weather/open-meteo-provider.js';
 import { handleArcadeRoutes } from './routes/arcade-routes.js';
 import { handleBrowserRoutes } from './routes/browser-routes.js';
 import { handleChatRoutes } from './routes/chat-routes.js';
+import { handleHomelabRoutes } from './routes/homelab-routes.js';
 import { handleLabsRoutes } from './routes/labs-routes.js';
 import { handleOfficeRoutes } from './routes/office-routes.js';
 import { handleOsServicesRoutes } from './routes/os-services-routes.js';
@@ -60,6 +62,7 @@ const FEATURE_ROUTERS: readonly FeatureRouteHandler[] = [
   handleChatRoutes,
   handleOsServicesRoutes,
   handleSessionRoutes,
+  handleHomelabRoutes,
   handleLabsRoutes,
   handleArcadeRoutes,
   handleBrowserRoutes,
@@ -83,6 +86,7 @@ export class HttpUiServer {
   private readonly osStorageProvider?: OsStorageProvider;
   private readonly arcadeGamesService?: ArcadeGamesServicePort;
   private readonly sessionSnapshotProvider?: SessionSnapshotPort;
+  private readonly homelabProvider?: HomelabPort;
   private readonly wifiBridge: WifiBridgePort;
   private readonly publicDir: string;
   private readonly host: string;
@@ -117,6 +121,7 @@ export class HttpUiServer {
     osStorageProvider?: OsStorageProvider;
     arcadeGamesService?: ArcadeGamesServicePort;
     sessionSnapshotProvider?: SessionSnapshotPort;
+    homelabProvider?: HomelabPort;
     wifiBridge?: WifiBridgePort;
     publicDir: string;
     host?: string;
@@ -137,6 +142,7 @@ export class HttpUiServer {
     this.osStorageProvider = deps.osStorageProvider;
     this.arcadeGamesService = deps.arcadeGamesService;
     this.sessionSnapshotProvider = deps.sessionSnapshotProvider;
+    this.homelabProvider = deps.homelabProvider;
     this.wifiBridge = deps.wifiBridge ?? new WifiBridgeStore();
     this.publicDir = path.resolve(deps.publicDir);
     this.host = deps.host ?? '0.0.0.0';
@@ -163,6 +169,7 @@ export class HttpUiServer {
       osStorageProvider: this.osStorageProvider,
       arcadeGamesService: this.arcadeGamesService,
       sessionSnapshotProvider: this.sessionSnapshotProvider,
+      homelabProvider: this.homelabProvider,
       wifiBridge: this.wifiBridge,
       publicDir: this.publicDir,
       host: this.host,
