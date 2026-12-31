@@ -17,12 +17,14 @@ import {
 export interface CreateBrowserSessionRequest {
   readonly url: string;
   readonly trackerBlockEnabled: boolean;
+  readonly antiFingerprintEnabled: boolean;
   readonly viewport: BrowserViewport;
 }
 
 export interface ConfigureProxyRequest {
   readonly mode: BrowserProxyMode;
   readonly proxyUrl?: string;
+  readonly killSwitchEnabled?: boolean;
 }
 
 export interface CreateBookmarkRequest {
@@ -42,6 +44,8 @@ export function parseCreateSessionRequest(
 
   const trackerBlockEnabled =
     typeof obj.trackerBlockEnabled === 'boolean' ? obj.trackerBlockEnabled : true;
+  const antiFingerprintEnabled =
+    typeof obj.antiFingerprintEnabled === 'boolean' ? obj.antiFingerprintEnabled : true;
   const width =
     typeof obj.width === 'number' && Number.isFinite(obj.width)
       ? Math.max(480, Math.min(1920, Math.round(obj.width)))
@@ -54,6 +58,7 @@ export function parseCreateSessionRequest(
   return ok({
     url: normalized,
     trackerBlockEnabled,
+    antiFingerprintEnabled,
     viewport: { width, height },
   });
 }
@@ -133,16 +138,28 @@ export function parseProxyConfigRequest(raw: unknown): Result<ConfigureProxyRequ
   }
   const obj = raw as Record<string, unknown>;
   const rawMode = typeof obj.mode === 'string' ? obj.mode.trim().toLowerCase() : 'direct';
-  if (rawMode !== 'direct' && rawMode !== 'warp' && rawMode !== 'tor' && rawMode !== 'custom') {
+  if (
+    rawMode !== 'direct' &&
+    rawMode !== 'wireguard' &&
+    rawMode !== 'warp' &&
+    rawMode !== 'tor' &&
+    rawMode !== 'custom'
+  ) {
     return err(
-      domainError('VALIDATION_ERROR', 'Modo de proxy invalido. Use direct, warp, tor ou custom.'),
+      domainError(
+        'VALIDATION_ERROR',
+        'Modo de proxy invalido. Use direct, wireguard, warp, tor ou custom.',
+      ),
     );
   }
   const mode = rawMode as BrowserProxyMode;
+  const killSwitchEnabled =
+    typeof obj.killSwitchEnabled === 'boolean' ? obj.killSwitchEnabled : undefined;
+
   if (mode === 'direct') {
-    return ok({ mode: 'direct' });
+    return ok({ mode: 'direct', killSwitchEnabled: false });
   }
-  if (mode === 'warp' || mode === 'tor') {
+  if (mode === 'wireguard' || mode === 'warp' || mode === 'tor') {
     const url =
       typeof obj.proxyUrl === 'string' && obj.proxyUrl.trim()
         ? obj.proxyUrl.trim()
@@ -150,7 +167,7 @@ export function parseProxyConfigRequest(raw: unknown): Result<ConfigureProxyRequ
     if (!isValidProxyUrl(url)) {
       return err(domainError('VALIDATION_ERROR', 'URL de proxy invalida.'));
     }
-    return ok({ mode, proxyUrl: url });
+    return ok({ mode, proxyUrl: url, killSwitchEnabled });
   }
 
   const customUrl = typeof obj.proxyUrl === 'string' ? obj.proxyUrl.trim() : '';
@@ -162,7 +179,25 @@ export function parseProxyConfigRequest(raw: unknown): Result<ConfigureProxyRequ
       ),
     );
   }
-  return ok({ mode: 'custom', proxyUrl: customUrl });
+  return ok({ mode: 'custom', proxyUrl: customUrl, killSwitchEnabled });
+}
+
+export function parseDomainAllowlistRequest(raw: unknown): Result<string, DomainError> {
+  if (typeof raw !== 'object' || raw === null) {
+    return err(domainError('VALIDATION_ERROR', 'Dominio invalido para excecao temporaria.'));
+  }
+  const obj = raw as Record<string, unknown>;
+  const rawDom = typeof obj.domain === 'string' ? obj.domain.trim().toLowerCase() : '';
+  const cleaned = rawDom
+    .replace(/^https?:\/\//, '')
+    .split('/')[0]
+    ?.split(':')[0]
+    ?.replace(/^www\./, '')
+    .trim();
+  if (!cleaned || !/^[a-z0-9.-]{2,120}$/.test(cleaned) || !cleaned.includes('.')) {
+    return err(domainError('VALIDATION_ERROR', 'Informe um dominio valido (ex.: exemplo.com).'));
+  }
+  return ok(cleaned);
 }
 
 export function parseBookmarkCreateRequest(

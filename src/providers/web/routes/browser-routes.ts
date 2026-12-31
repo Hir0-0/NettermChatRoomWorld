@@ -7,6 +7,7 @@ import {
   parseBookmarkCreateRequest,
   parseBrowserInputRequest,
   parseCreateSessionRequest,
+  parseDomainAllowlistRequest,
   parseNavigateRequest,
   parseProxyConfigRequest,
 } from '../../../contracts/browser-contract.js';
@@ -210,6 +211,33 @@ export const handleBrowserRoutes: FeatureRouteHandler = async (
         return true;
       }
       sendJson(res, 200, { ok: true, session: toggled.value });
+      return true;
+    }
+
+    if (method === 'POST' && sub === 'fingerprint') {
+      const body = await readJsonBody<{ enabled?: boolean }>(req);
+      const toggled = await provider.toggleAntiFingerprint(sessionId, body.enabled);
+      if (!toggled.ok) {
+        sendJson(res, 400, { ok: false, error: toggled.error.message });
+        return true;
+      }
+      sendJson(res, 200, { ok: true, session: toggled.value });
+      return true;
+    }
+
+    if (method === 'POST' && sub === 'allowlist') {
+      const body = await readJsonBody<unknown>(req);
+      const parsed = parseDomainAllowlistRequest(body);
+      if (!parsed.ok) {
+        sendJson(res, 400, { ok: false, error: parsed.error.message });
+        return true;
+      }
+      const updated = await provider.toggleDomainException(sessionId, parsed.value);
+      if (!updated.ok) {
+        sendJson(res, 400, { ok: false, error: updated.error.message });
+        return true;
+      }
+      sendJson(res, 200, { ok: true, session: updated.value });
       return true;
     }
 

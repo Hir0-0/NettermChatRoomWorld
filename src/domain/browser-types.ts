@@ -3,13 +3,16 @@
  * (Remote Headless Chromium via CDP with ephemeral in-memory contexts, proxy/VPN & tracker blocker).
  */
 
+import { ALL_CLEAN_INTERNET_BLOCK_PATTERNS } from './clean-internet-rules.js';
+
 export const MAX_BROWSER_SESSIONS = 5;
 export const DEFAULT_BROWSER_VIEWPORT = { width: 1200, height: 720 } as const;
 export const DEFAULT_BROWSER_HOME_URL = 'https://duckduckgo.com/';
 
-export type BrowserProxyMode = 'direct' | 'warp' | 'tor' | 'custom';
+export type BrowserProxyMode = 'direct' | 'wireguard' | 'warp' | 'tor' | 'custom';
 
-export const PROXY_PRESETS: Readonly<Record<'warp' | 'tor', string>> = {
+export const PROXY_PRESETS: Readonly<Record<'wireguard' | 'warp' | 'tor', string>> = {
+  wireguard: 'socks5://127.0.0.1:1080',
   warp: 'socks5://127.0.0.1:40000',
   tor: 'socks5://127.0.0.1:9050',
 };
@@ -20,6 +23,10 @@ export interface BrowserProxyStatus {
   readonly effectiveProxyUrl: string | null;
   readonly proxyActive: boolean;
   readonly fallbackActive: boolean;
+  readonly killSwitchEnabled: boolean;
+  readonly killSwitchTripped: boolean;
+  readonly hostVpnInterfaces: readonly string[];
+  readonly dnsStatus: string;
   readonly statusMessage: string;
   readonly exitIp: string;
 }
@@ -37,6 +44,10 @@ export interface BrowserSessionSummary {
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
   readonly trackerBlockEnabled: boolean;
+  readonly antiFingerprintEnabled: boolean;
+  readonly blockedCount: number;
+  readonly strippedParamsCount: number;
+  readonly allowlistedDomains: readonly string[];
   readonly userAgent: string;
   readonly viewport: BrowserViewport;
   readonly createdAt: string;
@@ -73,6 +84,7 @@ export interface BrowserEngineStatus {
   readonly executablePath: string | null;
   readonly activeSessions: number;
   readonly maxSessions: number;
+  readonly blockRuleCount: number;
   readonly proxy: BrowserProxyStatus;
   readonly downloadsDir: string;
 }
@@ -90,29 +102,8 @@ export type BrowserStreamEvent =
   | { readonly type: 'browser_session'; readonly session: BrowserSessionSummary }
   | { readonly type: 'browser_download'; readonly download: BrowserDownloadItem };
 
-/** Curated tracker, ad-network, and telemetry URL patterns blocked via CDP Network.setBlockedURLs */
-export const TRACKER_BLOCK_PATTERNS: readonly string[] = [
-  '*://*.google-analytics.com/*',
-  '*://*.googletagmanager.com/*',
-  '*://*.doubleclick.net/*',
-  '*://*.googlesyndication.com/*',
-  '*://*.googleadservices.com/*',
-  '*://*.facebook.net/*',
-  '*://connect.facebook.net/*',
-  '*://*.hotjar.com/*',
-  '*://*.mixpanel.com/*',
-  '*://*.segment.io/*',
-  '*://*.segment.com/*',
-  '*://*.scorecardresearch.com/*',
-  '*://*.quantserve.com/*',
-  '*://*.adnxs.com/*',
-  '*://*.criteo.com/*',
-  '*://*.taboola.com/*',
-  '*://*.outbrain.com/*',
-  '*://*.clarity.ms/*',
-  '*://*.sentry.io/*',
-  '*://*.amplitude.com/*',
-];
+/** Padrões completos de bloqueio (anúncios, rastreadores, fingerprinting e telemetria) via CDP Network.setBlockedURLs */
+export const TRACKER_BLOCK_PATTERNS: readonly string[] = ALL_CLEAN_INTERNET_BLOCK_PATTERNS;
 
 /** Privacy-hardened standard User-Agents rotated on "Nova Identidade" */
 export const PRIVACY_USER_AGENTS: readonly string[] = [

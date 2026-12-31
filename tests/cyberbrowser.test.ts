@@ -281,4 +281,156 @@ describe('Stage 3 (v2) — CyberBrowser (Remote Headless Chromium CDP + VPN/Prox
     expect(providerSrc).toContain("behavior: 'allow'");
     expect(providerSrc).not.toContain("behavior: 'allowAndName'");
   });
+
+  it(
+    'enforces Stage 6 Clean Internet rules: expanded adblock, URL tracking stripper, Anti-Fingerprint/WebRTC script, RAM allowlist, and VPN Kill-Switch',
+    async () => {
+      const {
+        ALL_CLEAN_INTERNET_BLOCK_PATTERNS,
+        buildAntiFingerprintScript,
+        isHostAllowlisted,
+        stripTrackingParams,
+      } = await import('../src/domain/clean-internet-rules.js');
+      const { parseDomainAllowlistRequest } = await import('../src/contracts/browser-contract.js');
+
+      // 1. Domain rules: expanded ad/tracker/fingerprint rules + tracking query stripper
+      expect(ALL_CLEAN_INTERNET_BLOCK_PATTERNS.length).toBeGreaterThanOrEqual(70);
+      const stripped = stripTrackingParams(
+        'https://example.com/artigo?utm_source=ads&utm_campaign=x&fbclid=abc123&gclid=xyz&page=2',
+      );
+      expect(stripped.cleanUrl).toBe('https://example.com/artigo?page=2');
+      expect(stripped.removedParams).toEqual(
+        expect.arrayContaining(['utm_source', 'utm_campaign', 'fbclid', 'gclid']),
+      );
+
+      expect(isHostAllowlisted('https://sub.example.com/x', ['example.com'])).toBe(true);
+      expect(isHostAllowlisted('https://other.org/', ['example.com'])).toBe(false);
+
+      const fpScript = buildAntiFingerprintScript('deadbeef');
+      expect(fpScript).toContain('RTCPeerConnection');
+      expect(fpScript).toContain('getImageData');
+      expect(fpScript).toContain('Adao Privacy Graphics');
+      expect(fpScript).toContain('globalPrivacyControl');
+
+      // 2. WireGuard preset + Kill-Switch contract + domain allowlist contract
+      const wg = parseProxyConfigRequest({ mode: 'wireguard', killSwitchEnabled: true });
+      expect(wg.ok).toBe(true);
+      if (wg.ok) {
+        expect(wg.value.proxyUrl).toBe('socks5://127.0.0.1:1080');
+        expect(wg.value.killSwitchEnabled).toBe(true);
+      }
+      const domOk = parseDomainAllowlistRequest({ domain: 'https://www.Exemplo.com/path' });
+      expect(domOk.ok).toBe(true);
+      if (domOk.ok) expect(domOk.value).toBe('exemplo.com');
+
+      // 3. Live HTTP Kill-Switch enforcement: unreachable VPN with killSwitchEnabled=true MUST block new sessions!
+      const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'adao-clean-internet-'));
+      cleanups.push(() => fs.rm(tmpDir, { recursive: true, force: true }));
+
+      const runtime = await createWebUiRuntime({
+        uiHost: '127.0.0.1',
+        uiPort: 0,
+        downloadsDir: path.join(tmpDir, 'chat-dl'),
+        identityPath: path.join(tmpDir, 'id.json'),
+        historyPath: path.join(tmpDir, 'hist.jsonl'),
+        customAppsPath: path.join(tmpDir, 'apps.json'),
+        browserDownloadsDir: path.join(tmpDir, 'dl'),
+        browserBookmarksPath: path.join(tmpDir, 'bookmarks.json'),
+      });
+      const addr = await runtime.server.start();
+      cleanups.push(async () => {
+        await runtime.browserProvider.dispose();
+        await runtime.server.stop();
+      });
+
+      const ksRes = await fetch(`${addr.url}/api/browser/proxy`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'custom',
+          proxyUrl: 'socks5://127.0.0.1:49998',
+          killSwitchEnabled: true,
+        }),
+      });
+      const ksJson = (await ksRes.json()) as {
+        ok: boolean;
+        proxy: { killSwitchEnabled: boolean; killSwitchTripped: boolean; fallbackActive: boolean };
+      };
+      expect(ksRes.status).toBe(200);
+      expect(ksJson.proxy.killSwitchEnabled).toBe(true);
+      expect(ksJson.proxy.killSwitchTripped).toBe(true);
+      expect(ksJson.proxy.fallbackActive).toBe(false);
+
+      // Session creation must be BLOCKED (400) while Kill-Switch is tripped
+      const blockedSessRes = await fetch(`${addr.url}/api/browser/sessions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: 'https://example.com/' }),
+      });
+      expect(blockedSessRes.status).toBe(400);
+      const blockedSessJson = (await blockedSessRes.json()) as { ok: boolean; error: string };
+      expect(blockedSessJson.ok).toBe(false);
+      expect(blockedSessJson.error).toContain('Kill-Switch');
+
+      // Reset to direct -> session creation works again + verify anti-fingerprint & RAM allowlist routes if Chromium exists
+      await fetch(`${addr.url}/api/browser/proxy`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'direct' }),
+      });
+
+      const chromePath = findChromiumExecutable();
+      if (!chromePath) return;
+
+      const targetServer = http.createServer((_req, res) => {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end('<!doctype html><html><head><title>Clean OK</title></head><body>OK</body></html>');
+      });
+      await new Promise<void>((resolve) => targetServer.listen(0, '127.0.0.1', resolve));
+      const port = (targetServer.address() as { port: number }).port;
+      cleanups.push(() => new Promise<void>((resolve) => targetServer.close(() => resolve())));
+
+      const sRes = await fetch(`${addr.url}/api/browser/sessions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: `http://127.0.0.1:${port}/?utm_source=tracker&fbclid=999&clean=1` }),
+      });
+      expect(sRes.status).toBe(201);
+      const sJson = (await sRes.json()) as {
+        ok: boolean;
+        session: {
+          id: string;
+          url: string;
+          antiFingerprintEnabled: boolean;
+          strippedParamsCount: number;
+          allowlistedDomains: string[];
+        };
+      };
+      expect(sJson.session.antiFingerprintEnabled).toBe(true);
+      expect(sJson.session.strippedParamsCount).toBeGreaterThanOrEqual(2);
+      expect(sJson.session.url).toContain('clean=1');
+      expect(sJson.session.url).not.toContain('fbclid');
+
+      // Toggle anti-fingerprint OFF
+      const fpOffRes = await fetch(`${addr.url}/api/browser/sessions/${sJson.session.id}/fingerprint`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: false }),
+      });
+      expect(fpOffRes.status).toBe(200);
+      const fpOffJson = (await fpOffRes.json()) as { session: { antiFingerprintEnabled: boolean } };
+      expect(fpOffJson.session.antiFingerprintEnabled).toBe(false);
+
+      // Add & remove temporary RAM domain exception
+      const allowRes = await fetch(`${addr.url}/api/browser/sessions/${sJson.session.id}/allowlist`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ domain: 'example.com' }),
+      });
+      expect(allowRes.status).toBe(200);
+      const allowJson = (await allowRes.json()) as { session: { allowlistedDomains: string[] } };
+      expect(allowJson.session.allowlistedDomains).toContain('example.com');
+    },
+    30_000,
+  );
 });

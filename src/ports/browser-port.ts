@@ -40,6 +40,14 @@ export interface RemoteBrowserPort {
     sessionId: string,
     enabled?: boolean,
   ): Promise<Result<BrowserSessionSummary, DomainError>>;
+  toggleAntiFingerprint(
+    sessionId: string,
+    enabled?: boolean,
+  ): Promise<Result<BrowserSessionSummary, DomainError>>;
+  toggleDomainException(
+    sessionId: string,
+    domain: string,
+  ): Promise<Result<BrowserSessionSummary, DomainError>>;
   newIdentity(sessionId: string): Promise<Result<BrowserSessionSummary, DomainError>>;
   captureFrame(sessionId: string): Promise<Result<BrowserFrameSnapshot, DomainError>>;
   configureProxy(req: ConfigureProxyRequest): Promise<Result<BrowserProxyStatus, DomainError>>;

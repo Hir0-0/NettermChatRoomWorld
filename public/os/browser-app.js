@@ -286,21 +286,36 @@
     const blockerBtn = st.root.querySelector('#cbr-btn-blocker');
     if (blockerBtn) {
       const on = active ? active.trackerBlockEnabled : true;
-      blockerBtn.textContent = on ? '🛡 BLOCKER+UA: ON' : '🛡 BLOCKER+UA: OFF';
+      const blocked = active?.blockedCount || 0;
+      const stripped = active?.strippedParamsCount || 0;
+      const totalClean = blocked + stripped;
+      blockerBtn.textContent = on
+        ? `🛡 LIMPA: ON${totalClean > 0 ? ` (${totalClean})` : ''}`
+        : '🛡 LIMPA: OFF';
       blockerBtn.classList.toggle('is-warn', !on);
+    }
+
+    const fpBtn = st.root.querySelector('#cbr-btn-fp');
+    if (fpBtn) {
+      const fpOn = active ? active.antiFingerprintEnabled !== false : true;
+      fpBtn.textContent = fpOn ? '🧬 ANTI-FP: ON' : '🧬 ANTI-FP: OFF';
+      fpBtn.classList.toggle('is-warn', !fpOn);
     }
 
     const vpnBtn = st.root.querySelector('#cbr-btn-vpn');
     const proxy = st.status?.proxy;
     if (vpnBtn && proxy) {
-      const modeTag = proxy.proxyActive
-        ? proxy.mode.toUpperCase()
+      const modeTag = proxy.killSwitchTripped
+        ? 'KILL-SWITCH'
+        : proxy.proxyActive
+        ? `${proxy.mode.toUpperCase()}${proxy.killSwitchEnabled ? '🔒' : ''}`
         : proxy.fallbackActive
         ? 'FALLBACK'
         : 'DIRETO';
       vpnBtn.textContent = `🌐 ${modeTag} · IP: ${proxy.exitIp || '...'}`;
-      vpnBtn.classList.toggle('is-warn', Boolean(proxy.fallbackActive));
-      vpnBtn.classList.toggle('is-cyan', !proxy.fallbackActive);
+      vpnBtn.classList.toggle('is-danger', Boolean(proxy.killSwitchTripped));
+      vpnBtn.classList.toggle('is-warn', !proxy.killSwitchTripped && Boolean(proxy.fallbackActive));
+      vpnBtn.classList.toggle('is-cyan', !proxy.killSwitchTripped && !proxy.fallbackActive);
     }
 
     const dlBtn = st.root.querySelector('#cbr-btn-downloads');
@@ -320,14 +335,16 @@
     const statusLeft = st.root.querySelector('#cbr-status-left');
     const statusRight = st.root.querySelector('#cbr-status-right');
     if (statusLeft) {
+      const rulesCount = st.status?.blockRuleCount || 0;
       statusLeft.textContent = active
-        ? `ID RAM: ${active.identityNonce} · UA: ${active.userAgent.slice(0, 48)}...`
+        ? `ID RAM: ${active.identityNonce} · Bloqueios: ${active.blockedCount || 0} ads/trackers · URLs limpas: ${active.strippedParamsCount || 0} params`
         : st.status?.available
-        ? 'Chromium Headless CDP pronto · Sessões 100% em RAM'
+        ? `Chromium Headless CDP pronto · ${rulesCount} regras Internet Limpa · 100% RAM`
         : 'Chromium/Edge não detectado — defina CYBERBROWSER_CHROME_PATH';
     }
     if (statusRight) {
-      statusRight.textContent = proxy?.statusMessage || 'Privacidade efêmera ativa';
+      const dnsTag = proxy?.dnsStatus ? ` · DNS: ${proxy.dnsStatus}` : '';
+      statusRight.textContent = `${proxy?.statusMessage || 'Privacidade efêmera ativa'}${dnsTag}`;
     }
   }
 
@@ -381,31 +398,62 @@
 
     if (st.drawerMode === 'proxy') {
       const proxy = st.status?.proxy || {};
+      const active = getActiveSession();
+      const hostVpns = Array.isArray(proxy.hostVpnInterfaces) && proxy.hostVpnInterfaces.length > 0
+        ? proxy.hostVpnInterfaces.join(', ')
+        : 'nenhuma detectada';
+      let currentHost = '';
+      try {
+        if (active?.url && /^https?:\/\//i.test(active.url)) {
+          currentHost = new URL(active.url).hostname.replace(/^www\./, '');
+        }
+      } catch {}
+      const allowlisted = Array.isArray(active?.allowlistedDomains) ? active.allowlistedDomains : [];
+      const isCurrentAllowlisted = Boolean(currentHost && allowlisted.includes(currentHost));
+
       drawer.innerHTML = `
-        <div class="cbr-drawer__row">
-          <strong style="color:#05aff2">🌐 TÚNEL VPN / PROXY GRATUITO</strong>
+        <div class="cbr-drawer__row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <strong style="color:#05aff2">🌐 INTERNET LIMPA // VPN NATIVA, KILL-SWITCH &amp; DNS</strong>
           <span style="color:#94a89a">${escapeHtml(proxy.statusMessage || '')}</span>
         </div>
-        <div class="cbr-drawer__row">
-          <button type="button" class="btn btn--sm" data-proxy-preset="direct">Direto (Sem Proxy)</button>
-          <button type="button" class="btn btn--sm" data-proxy-preset="warp">Cloudflare WARP (socks5://127.0.0.1:40000)</button>
-          <button type="button" class="btn btn--sm" data-proxy-preset="tor">Tor Local (socks5://127.0.0.1:9050)</button>
-          <button type="button" class="btn btn--pqc btn--sm" id="cbr-btn-check-ip">↻ Atualizar IP de Saída</button>
+        <div class="cbr-drawer__row" style="flex-wrap:wrap;gap:6px">
+          <button type="button" class="btn btn--sm" data-proxy-preset="direct">Direto</button>
+          <button type="button" class="btn btn--sm" data-proxy-preset="wireguard">WireGuard (host / :1080)</button>
+          <button type="button" class="btn btn--sm" data-proxy-preset="warp">Cloudflare WARP (:40000)</button>
+          <button type="button" class="btn btn--sm" data-proxy-preset="tor">Tor Local (:9050)</button>
+          <button type="button" class="btn btn--pqc btn--sm" id="cbr-btn-check-ip">↻ Verificar IP/DNS</button>
         </div>
-        <div class="cbr-drawer__row">
+        <div class="cbr-drawer__row" style="flex-wrap:wrap;gap:8px;align-items:center">
           <input type="text" class="cbr-url-input" id="cbr-custom-proxy" value="${escapeHtml(proxy.configuredProxyUrl || '')}" placeholder="socks5://127.0.0.1:40000 ou http://proxy:8080" />
-          <button type="button" class="btn btn--primary btn--sm" id="cbr-btn-apply-proxy">Aplicar Proxy</button>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#f2e8d5;cursor:pointer">
+            <input type="checkbox" id="cbr-killswitch-chk" ${proxy.killSwitchEnabled ? 'checked' : ''} />
+            🔒 Kill-Switch (bloquear se VPN cair)
+          </label>
+          <button type="button" class="btn btn--primary btn--sm" id="cbr-btn-apply-proxy">Aplicar VPN/Proxy</button>
           <button type="button" class="btn btn--sm" id="cbr-btn-close-drawer">Fechar</button>
+        </div>
+        <div class="cbr-drawer__row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:11px;color:#94a89a">
+          <span>Interfaces VPN no host: <strong style="color:#54d930">${escapeHtml(hostVpns)}</strong> · DNS: <strong>${escapeHtml(proxy.dnsStatus || 'Sistema')}</strong> · Regras ativas: <strong>${st.status?.blockRuleCount || 0}</strong></span>
+          ${
+            currentHost
+              ? `<button type="button" class="btn btn--sm" id="cbr-btn-allow-site">${isCurrentAllowlisted ? `🛡 Reativar bloqueio em ${escapeHtml(currentHost)}` : `⚠ Pausar bloqueio só em ${escapeHtml(currentHost)} (RAM)`}</button>`
+              : ''
+          }
         </div>
       `;
 
+      const isKillSwitchChecked = () => Boolean(drawer.querySelector('#cbr-killswitch-chk')?.checked);
       const applyProxy = async (mode, proxyUrl) => {
         try {
-          const data = await apiJson('/api/browser/proxy', 'POST', { mode, proxyUrl });
+          const data = await apiJson('/api/browser/proxy', 'POST', {
+            mode,
+            proxyUrl,
+            killSwitchEnabled: mode === 'direct' ? false : isKillSwitchChecked(),
+          });
           if (st.status) st.status.proxy = data.proxy;
           renderToolbarAndTabs();
           renderDrawer();
-          showToast(data.proxy.statusMessage, data.proxy.fallbackActive);
+          showToast(data.proxy.statusMessage, data.proxy.fallbackActive || data.proxy.killSwitchTripped);
         } catch (err) {
           showToast(err.message || 'Erro ao configurar proxy.', true);
         }
@@ -416,7 +464,24 @@
       });
       drawer.querySelector('#cbr-btn-apply-proxy')?.addEventListener('click', () => {
         const val = drawer.querySelector('#cbr-custom-proxy')?.value?.trim() || '';
-        void applyProxy('custom', val);
+        const mode = val ? 'custom' : (proxy.mode || 'direct');
+        void applyProxy(mode, val || undefined);
+      });
+      drawer.querySelector('#cbr-btn-allow-site')?.addEventListener('click', async () => {
+        if (!st.activeSessionId || !currentHost) return;
+        try {
+          const data = await apiJson(
+            `/api/browser/sessions/${encodeURIComponent(st.activeSessionId)}/allowlist`,
+            'POST',
+            { domain: currentHost },
+          );
+          upsertSession(data.session);
+          renderToolbarAndTabs();
+          renderDrawer();
+          showToast(`Exceção RAM atualizada para ${currentHost}. Recarregue a página se necessário.`);
+        } catch (err) {
+          showToast(err.message || 'Erro ao atualizar exceção.', true);
+        }
       });
       drawer.querySelector('#cbr-btn-check-ip')?.addEventListener('click', async () => {
         try {
@@ -501,8 +566,9 @@
             <button type="button" class="cbr-nav-btn" id="cbr-btn-star" title="Salvar nos Favoritos Internos do OS">★</button>
           </form>
 
-          <button type="button" class="cbr-pill-btn" id="cbr-btn-blocker" title="Ligar/Desligar Bloqueador de Rastreadores e User-Agent">🛡 BLOCKER+UA: ON</button>
-          <button type="button" class="cbr-pill-btn is-cyan" id="cbr-btn-vpn" title="Configurar Proxy/VPN e ver IP de saída">🌐 DIRETO · IP: ...</button>
+          <button type="button" class="cbr-pill-btn" id="cbr-btn-blocker" title="Ligar/Desligar Adblock, Anti-Rastreadores e limpeza de URLs">🛡 LIMPA: ON</button>
+          <button type="button" class="cbr-pill-btn" id="cbr-btn-fp" title="Ligar/Desligar proteção Anti-Fingerprint (Canvas/WebGL) e bloqueio WebRTC">🧬 ANTI-FP: ON</button>
+          <button type="button" class="cbr-pill-btn is-cyan" id="cbr-btn-vpn" title="Configurar VPN Nativa, Kill-Switch e ver IP/DNS de saída">🌐 DIRETO · IP: ...</button>
           <button type="button" class="cbr-pill-btn is-cyan" id="cbr-btn-downloads" title="Downloads internos do OS">⬇ Downloads (0)</button>
           <button type="button" class="cbr-pill-btn is-danger" id="cbr-btn-new-id" title="Destruir cookies/histórico em RAM e abrir nova identidade limpa">🔄 Nova Identidade</button>
         </div>
@@ -513,9 +579,9 @@
         <div class="cbr-stage" id="cbr-stage" tabindex="0">
           <img class="cbr-frame-img is-hidden" id="cbr-frame-img" alt="Tela remota do CyberBrowser" />
           <div class="cbr-empty" id="cbr-empty">
-            <h3>🌐 CYBERBROWSER // CHROMIUM REMOTO</h3>
+            <h3>🌐 CYBERBROWSER // INTERNET LIMPA (ADÃO OS)</h3>
             <p>
-              Navegador real headless isolado em RAM (até 5 sessões simultâneas). Cookies e histórico nunca são gravados no seu PC. Bloqueador de rastreadores ativo por padrão e suporte a VPN/Proxy (WARP, Tor, SOCKS5).
+              Navegador Chromium headless isolado em RAM (até 5 sessões simultâneas). Adblock e anti-rastreadores ativos por padrão, proteção Anti-Fingerprint/WebRTC, limpeza automática de parâmetros de rastreio e VPN nativa com Kill-Switch (WireGuard, WARP, Tor, SOCKS5).
             </p>
             <button type="button" class="btn btn--primary" id="cbr-btn-start-first">▶ Iniciar Sessão Privada (RAM)</button>
           </div>
@@ -614,11 +680,31 @@
         renderToolbarAndTabs();
         showToast(
           data.session.trackerBlockEnabled
-            ? '🛡 Bloqueador de Rastreadores + UA ativado.'
+            ? '🛡 Modo Internet Limpa (Adblock + Rastreadores + GPC) ativado.'
             : '🛡 Bloqueador desativado nesta sessão (modo compatibilidade).',
         );
       } catch (err) {
         showToast(err.message || 'Erro ao alternar bloqueador.', true);
+      }
+    });
+
+    container.querySelector('#cbr-btn-fp')?.addEventListener('click', async () => {
+      if (!st.activeSessionId) return;
+      try {
+        const data = await apiJson(
+          `/api/browser/sessions/${encodeURIComponent(st.activeSessionId)}/fingerprint`,
+          'POST',
+          {},
+        );
+        upsertSession(data.session);
+        renderToolbarAndTabs();
+        showToast(
+          data.session.antiFingerprintEnabled
+            ? '🧬 Proteção Anti-Fingerprint (Canvas/WebGL + WebRTC) ativada.'
+            : '🧬 Proteção Anti-Fingerprint pausada nesta sessão.',
+        );
+      } catch (err) {
+        showToast(err.message || 'Erro ao alternar Anti-Fingerprint.', true);
       }
     });
 

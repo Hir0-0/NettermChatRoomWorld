@@ -20,6 +20,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { domainError, err, ok, type DomainError, type Result } from '../../domain/result.js';
 import {
+  buildAntiFingerprintScript,
+  isHostAllowlisted,
+  stripTrackingParams,
+} from '../../domain/clean-internet-rules.js';
+import {
   DEFAULT_BROWSER_HOME_URL,
   DEFAULT_BROWSER_VIEWPORT,
   MAX_BROWSER_SESSIONS,
@@ -132,6 +137,26 @@ export async function probeProxyReachable(proxyUrl: string, timeoutMs = 1100): P
     });
   } catch {
     return false;
+  }
+}
+
+const VPN_IFACE_PATTERN = /^(wg\d*|tun\d*|tap\d*|utun\d*|tailscale\d*|nordlynx|proton|mullvad|cloudflarewarp|wireguard)/i;
+
+/** Detecta interfaces VPN ativas no host (ex.: wg0, WireGuard, CloudflareWARP, tun0, tailscale0). */
+export function detectHostVpnInterfaces(): readonly string[] {
+  try {
+    const ifaces = os.networkInterfaces();
+    const detected: string[] = [];
+    for (const [name, addrs] of Object.entries(ifaces)) {
+      if (!addrs || addrs.length === 0) continue;
+      const hasNonInternal = addrs.some((a) => !a.internal);
+      if (hasNonInternal && VPN_IFACE_PATTERN.test(name)) {
+        detected.push(name);
+      }
+    }
+    return detected.sort();
+  } catch {
+    return [];
   }
 }
 
@@ -260,6 +285,11 @@ interface InternalSession {
   canGoBack: boolean;
   canGoForward: boolean;
   trackerBlockEnabled: boolean;
+  antiFingerprintEnabled: boolean;
+  antiFpScriptId: string | null;
+  blockedCount: number;
+  strippedParamsCount: number;
+  allowlistedDomains: Set<string>;
   userAgent: string;
   viewport: BrowserViewport;
   createdAt: string;
@@ -289,15 +319,22 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
 
     const envProxy = (options.initialProxyUrl ?? process.env.CYBERBROWSER_PROXY_URL ?? '').trim();
     const hasEnvProxy = Boolean(envProxy && isValidProxyUrl(envProxy));
+    const hostVpns = detectHostVpnInterfaces();
     this.proxyStatus = {
       mode: hasEnvProxy ? 'custom' : 'direct',
       configuredProxyUrl: hasEnvProxy ? envProxy : null,
       effectiveProxyUrl: null,
       proxyActive: false,
       fallbackActive: false,
+      killSwitchEnabled: false,
+      killSwitchTripped: false,
+      hostVpnInterfaces: hostVpns,
+      dnsStatus: hostVpns.length > 0 ? `Sistema via VPN (${hostVpns.join(', ')})` : 'Sistema (DoH/DNS local)',
       statusMessage: hasEnvProxy
         ? `Proxy configurado via ambiente (${envProxy}) — validando ao abrir sessao.`
-        : 'Conexao direta ativa (configure WARP, Tor ou SOCKS5 na barra VPN).',
+        : hostVpns.length > 0
+          ? `Interface VPN detectada no host (${hostVpns.join(', ')}). Configure WireGuard/WARP/Tor ou Kill-Switch na barra VPN.`
+          : 'Conexao direta ativa (configure WireGuard, WARP, Tor ou SOCKS5 na barra VPN).',
       exitIp: 'verificando...',
     };
   }
@@ -308,7 +345,11 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
       executablePath: this.executablePath,
       activeSessions: this.sessions.size,
       maxSessions: MAX_BROWSER_SESSIONS,
-      proxy: { ...this.proxyStatus },
+      blockRuleCount: TRACKER_BLOCK_PATTERNS.length,
+      proxy: {
+        ...this.proxyStatus,
+        hostVpnInterfaces: detectHostVpnInterfaces(),
+      },
       downloadsDir: this.downloadsDir,
     };
   }
@@ -339,6 +380,10 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
       canGoBack: s.canGoBack,
       canGoForward: s.canGoForward,
       trackerBlockEnabled: s.trackerBlockEnabled,
+      antiFingerprintEnabled: s.antiFingerprintEnabled,
+      blockedCount: s.blockedCount,
+      strippedParamsCount: s.strippedParamsCount,
+      allowlistedDomains: Array.from(s.allowlistedDomains),
       userAgent: s.userAgent,
       viewport: { ...s.viewport },
       createdAt: s.createdAt,
@@ -405,6 +450,8 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
       '--metrics-recording-only',
       '--mute-audio',
       '--hide-scrollbars',
+      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+      '--disable-features=MediaRouter,InterestFeedContentSuggestions,OptimizationHints',
     ];
     if (process.platform === 'linux') {
       args.push('--no-sandbox', '--disable-setuid-sandbox');
@@ -445,7 +492,7 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
     await client.connect(wsUrl);
     this.cdp = client;
 
-    // Watch CDP events for page title/URL updates & internal OS raw binary downloads
+    // Watch CDP events for page title/URL updates, live ad/tracker blocks & internal OS raw binary downloads
     client.onEvent((method, params, cdpSessionId) => {
       if (method === 'Browser.downloadWillBegin') {
         const guid = typeof params.guid === 'string' ? params.guid : '';
@@ -470,6 +517,14 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
         (s) => s.cdpSessionId === cdpSessionId,
       );
       if (!session) return;
+
+      if (method === 'Network.loadingFailed') {
+        if (params.blockedReason === 'inspector') {
+          session.blockedCount += 1;
+          this.emit({ type: 'browser_session', session: this.toSummary(session) });
+        }
+        return;
+      }
 
       if (method === 'Page.frameNavigated') {
         const frame = params.frame as { parentId?: string; url?: string } | undefined;
@@ -532,10 +587,19 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
     }
   }
 
-  private async resolveEffectiveProxy(): Promise<string | null> {
+  private async resolveEffectiveProxy(): Promise<
+    Result<{ readonly proxyUrl: string | null }, DomainError>
+  > {
+    const hostVpns = detectHostVpnInterfaces();
     if (this.proxyStatus.mode === 'direct' || !this.proxyStatus.configuredProxyUrl) {
-      return null;
+      this.proxyStatus = {
+        ...this.proxyStatus,
+        killSwitchTripped: false,
+        hostVpnInterfaces: hostVpns,
+      };
+      return ok({ proxyUrl: null });
     }
+
     const reachable = await probeProxyReachable(this.proxyStatus.configuredProxyUrl);
     if (reachable) {
       this.proxyStatus = {
@@ -543,28 +607,86 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
         effectiveProxyUrl: this.proxyStatus.configuredProxyUrl,
         proxyActive: true,
         fallbackActive: false,
-        statusMessage: `Tunel ativo via ${this.proxyStatus.configuredProxyUrl}`,
+        killSwitchTripped: false,
+        hostVpnInterfaces: hostVpns,
+        dnsStatus: `Tunel ${this.proxyStatus.mode.toUpperCase()} (DNS remoto via SOCKS5)`,
+        statusMessage: `Tunel ${this.proxyStatus.mode.toUpperCase()} ativo via ${this.proxyStatus.configuredProxyUrl}`,
       };
-      return this.proxyStatus.configuredProxyUrl;
+      return ok({ proxyUrl: this.proxyStatus.configuredProxyUrl });
     }
+
+    // Modo WireGuard tambem reconhece interface WireGuard nativa ativa no sistema (wg0/utun/WireGuard)
+    if (
+      this.proxyStatus.mode === 'wireguard' &&
+      hostVpns.some((name) => /^(wg|wireguard|utun)/i.test(name))
+    ) {
+      this.proxyStatus = {
+        ...this.proxyStatus,
+        effectiveProxyUrl: null,
+        proxyActive: true,
+        fallbackActive: false,
+        killSwitchTripped: false,
+        hostVpnInterfaces: hostVpns,
+        dnsStatus: `WireGuard ativo no host (${hostVpns.join(', ')})`,
+        statusMessage: `WireGuard detectado no sistema (${hostVpns.join(', ')}). Trafego protegido pelo tunel do host.`,
+      };
+      return ok({ proxyUrl: null });
+    }
+
+    // Kill-Switch ativado: bloqueia qualquer vazamento em conexao direta
+    if (this.proxyStatus.killSwitchEnabled) {
+      this.proxyStatus = {
+        ...this.proxyStatus,
+        effectiveProxyUrl: null,
+        proxyActive: false,
+        fallbackActive: false,
+        killSwitchTripped: true,
+        hostVpnInterfaces: hostVpns,
+        dnsStatus: 'Bloqueado (Kill-Switch VPN ativo)',
+        statusMessage: `KILL-SWITCH ATIVO: tunel ${this.proxyStatus.configuredProxyUrl} indisponivel — navegacao bloqueada para evitar vazamento de IP.`,
+      };
+      return err(
+        domainError(
+          'VALIDATION_ERROR',
+          `Kill-Switch VPN ativo: tunel ${this.proxyStatus.configuredProxyUrl} indisponivel. Navegacao bloqueada para evitar vazamento de IP.`,
+        ),
+      );
+    }
+
     this.proxyStatus = {
       ...this.proxyStatus,
       effectiveProxyUrl: null,
       proxyActive: false,
       fallbackActive: true,
+      killSwitchTripped: false,
+      hostVpnInterfaces: hostVpns,
+      dnsStatus: 'Sistema (fallback direto)',
       statusMessage: `Proxy ${this.proxyStatus.configuredProxyUrl} indisponivel — fallback em conexao direta.`,
     };
-    return null;
+    return ok({ proxyUrl: null });
   }
 
   private async applyPrivacyPolicy(cdp: MinimalCdpClient, session: InternalSession): Promise<void> {
     await cdp.send('Network.enable', {}, session.cdpSessionId);
-    if (session.trackerBlockEnabled) {
+    const domainAllowlisted = isHostAllowlisted(
+      session.url,
+      Array.from(session.allowlistedDomains),
+    );
+    const effectiveBlocker = session.trackerBlockEnabled && !domainAllowlisted;
+
+    if (effectiveBlocker) {
       await cdp.send(
         'Network.setBlockedURLs',
         { urls: [...TRACKER_BLOCK_PATTERNS] },
         session.cdpSessionId,
       );
+      await cdp
+        .send(
+          'Network.setExtraHTTPHeaders',
+          { headers: { 'Sec-GPC': '1', DNT: '1' } },
+          session.cdpSessionId,
+        )
+        .catch(() => {});
       await cdp.send(
         'Network.setUserAgentOverride',
         {
@@ -575,6 +697,35 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
       );
     } else {
       await cdp.send('Network.setBlockedURLs', { urls: [] }, session.cdpSessionId);
+      await cdp
+        .send('Network.setExtraHTTPHeaders', { headers: {} }, session.cdpSessionId)
+        .catch(() => {});
+    }
+
+    // Protecao Anti-Fingerprint + WebRTC Leak por documento
+    if (session.antiFpScriptId) {
+      await cdp
+        .send(
+          'Page.removeScriptToEvaluateOnNewDocument',
+          { identifier: session.antiFpScriptId },
+          session.cdpSessionId,
+        )
+        .catch(() => {});
+      session.antiFpScriptId = null;
+    }
+
+    if (session.antiFingerprintEnabled && !domainAllowlisted) {
+      const source = buildAntiFingerprintScript(session.identityNonce, {
+        blockSendBeacon: effectiveBlocker,
+      });
+      const added = (await cdp
+        .send(
+          'Page.addScriptToEvaluateOnNewDocument',
+          { source },
+          session.cdpSessionId,
+        )
+        .catch(() => ({}))) as { identifier?: string };
+      session.antiFpScriptId = typeof added.identifier === 'string' ? added.identifier : null;
     }
   }
 
@@ -612,15 +763,19 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
       );
     }
 
+    // Valida Kill-Switch antes mesmo de abrir sessao no Chromium
+    const proxyRes = await this.resolveEffectiveProxy();
+    if (!proxyRes.ok) return proxyRes;
+    const effectiveProxy = proxyRes.value.proxyUrl;
+
     const cdpRes = await this.ensureChromeRunning();
     if (!cdpRes.ok) return cdpRes;
     const cdp = cdpRes.value;
 
     const targetUrl = normalizeBrowserUrl(req?.url ?? DEFAULT_BROWSER_HOME_URL) ?? DEFAULT_BROWSER_HOME_URL;
     const trackerBlockEnabled = req?.trackerBlockEnabled ?? true;
+    const antiFingerprintEnabled = req?.antiFingerprintEnabled ?? true;
     const viewport: BrowserViewport = req?.viewport ?? { ...DEFAULT_BROWSER_VIEWPORT };
-
-    const effectiveProxy = await this.resolveEffectiveProxy();
 
     try {
       const ctxParams: Record<string, unknown> = { disposeOnDetach: true };
@@ -632,7 +787,7 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
       };
       const browserContextId = ctxRes.browserContextId;
 
-      // Redirect all downloads strictly to Cyberdeck OS internal storage as pure raw binary preserving exact filename/extension
+      // Redirect all downloads strictly to OS internal storage as pure raw binary preserving exact filename/extension
       await fs.mkdir(this.downloadsDir, { recursive: true });
       await cdp
         .send('Browser.setDownloadBehavior', {
@@ -666,6 +821,11 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
         canGoBack: false,
         canGoForward: false,
         trackerBlockEnabled,
+        antiFingerprintEnabled,
+        antiFpScriptId: null,
+        blockedCount: 0,
+        strippedParamsCount: 0,
+        allowlistedDomains: new Set<string>(),
         userAgent: this.nextPrivacyUserAgent(),
         viewport,
         createdAt: new Date().toISOString(),
@@ -730,14 +890,34 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
     if (!session || !this.cdp) {
       return err(domainError('VALIDATION_ERROR', 'Sessao nao encontrada.'));
     }
-    const url = normalizeBrowserUrl(rawUrl);
-    if (!url) {
+    const normalized = normalizeBrowserUrl(rawUrl);
+    if (!normalized) {
       return err(domainError('VALIDATION_ERROR', 'URL invalida ou esquema bloqueado.'));
+    }
+
+    // Revalida Kill-Switch antes de navegar para URL externa
+    if (normalized !== 'about:blank' && this.proxyStatus.killSwitchEnabled) {
+      const proxyRes = await this.resolveEffectiveProxy();
+      if (!proxyRes.ok) return proxyRes;
+    }
+
+    const domainAllowlisted = isHostAllowlisted(
+      normalized,
+      Array.from(session.allowlistedDomains),
+    );
+    let url = normalized;
+    if (session.trackerBlockEnabled && !domainAllowlisted) {
+      const stripped = stripTrackingParams(normalized);
+      url = stripped.cleanUrl;
+      if (stripped.removedParams.length > 0) {
+        session.strippedParamsCount += stripped.removedParams.length;
+      }
     }
 
     try {
       session.loading = true;
       session.url = url;
+      await this.applyPrivacyPolicy(this.cdp, session);
       await this.cdp.send('Page.navigate', { url }, session.cdpSessionId);
       // Brief settle so fast pages render before first frame capture
       await new Promise((r) => setTimeout(r, 260));
@@ -844,6 +1024,42 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
     return ok(summary);
   }
 
+  async toggleAntiFingerprint(
+    sessionId: string,
+    enabled?: boolean,
+  ): Promise<Result<BrowserSessionSummary, DomainError>> {
+    const session = this.sessions.get(sessionId);
+    if (!session || !this.cdp) {
+      return err(domainError('VALIDATION_ERROR', 'Sessao nao encontrada.'));
+    }
+    session.antiFingerprintEnabled =
+      typeof enabled === 'boolean' ? enabled : !session.antiFingerprintEnabled;
+    await this.applyPrivacyPolicy(this.cdp, session);
+    const summary = this.toSummary(session);
+    this.emit({ type: 'browser_session', session: summary });
+    return ok(summary);
+  }
+
+  async toggleDomainException(
+    sessionId: string,
+    domain: string,
+  ): Promise<Result<BrowserSessionSummary, DomainError>> {
+    const session = this.sessions.get(sessionId);
+    if (!session || !this.cdp) {
+      return err(domainError('VALIDATION_ERROR', 'Sessao nao encontrada.'));
+    }
+    const clean = domain.trim().toLowerCase().replace(/^www\./, '');
+    if (session.allowlistedDomains.has(clean)) {
+      session.allowlistedDomains.delete(clean);
+    } else {
+      session.allowlistedDomains.add(clean);
+    }
+    await this.applyPrivacyPolicy(this.cdp, session);
+    const summary = this.toSummary(session);
+    this.emit({ type: 'browser_session', session: summary });
+    return ok(summary);
+  }
+
   async newIdentity(sessionId: string): Promise<Result<BrowserSessionSummary, DomainError>> {
     const existing = this.sessions.get(sessionId);
     if (!existing) {
@@ -851,10 +1067,12 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
     }
     const prevViewport = { ...existing.viewport };
     const prevBlocker = existing.trackerBlockEnabled;
+    const prevAntiFp = existing.antiFingerprintEnabled;
     await this.closeSession(sessionId);
     return this.createSession({
       url: 'about:blank',
       trackerBlockEnabled: prevBlocker,
+      antiFingerprintEnabled: prevAntiFp,
       viewport: prevViewport,
     });
   }
@@ -997,6 +1215,12 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
     req: ConfigureProxyRequest,
   ): Promise<Result<BrowserProxyStatus, DomainError>> {
     const mode: BrowserProxyMode = req.mode;
+    const hostVpns = detectHostVpnInterfaces();
+    const killSwitchEnabled =
+      typeof req.killSwitchEnabled === 'boolean'
+        ? req.killSwitchEnabled
+        : this.proxyStatus.killSwitchEnabled;
+
     if (mode === 'direct') {
       this.proxyStatus = {
         mode: 'direct',
@@ -1004,6 +1228,11 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
         effectiveProxyUrl: null,
         proxyActive: false,
         fallbackActive: false,
+        killSwitchEnabled: false,
+        killSwitchTripped: false,
+        hostVpnInterfaces: hostVpns,
+        dnsStatus:
+          hostVpns.length > 0 ? `Sistema via VPN (${hostVpns.join(', ')})` : 'Sistema (DoH/DNS local)',
         statusMessage: 'Conexao direta ativa (sem proxy).',
         exitIp: this.proxyStatus.exitIp,
       };
@@ -1023,7 +1252,39 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
         effectiveProxyUrl: proxyUrl,
         proxyActive: true,
         fallbackActive: false,
+        killSwitchEnabled,
+        killSwitchTripped: false,
+        hostVpnInterfaces: hostVpns,
+        dnsStatus: `Tunel ${mode.toUpperCase()} (DNS remoto via SOCKS5)`,
         statusMessage: `Tunel ${mode.toUpperCase()} conectado (${proxyUrl}). Novas sessoes/identidades usarao este tunel.`,
+        exitIp: this.proxyStatus.exitIp,
+      };
+    } else if (mode === 'wireguard' && hostVpns.some((name) => /^(wg|wireguard|utun)/i.test(name))) {
+      this.proxyStatus = {
+        mode,
+        configuredProxyUrl: proxyUrl,
+        effectiveProxyUrl: null,
+        proxyActive: true,
+        fallbackActive: false,
+        killSwitchEnabled,
+        killSwitchTripped: false,
+        hostVpnInterfaces: hostVpns,
+        dnsStatus: `WireGuard ativo no host (${hostVpns.join(', ')})`,
+        statusMessage: `WireGuard detectado no sistema (${hostVpns.join(', ')}). Trafego protegido pelo tunel do host.`,
+        exitIp: this.proxyStatus.exitIp,
+      };
+    } else if (killSwitchEnabled) {
+      this.proxyStatus = {
+        mode,
+        configuredProxyUrl: proxyUrl,
+        effectiveProxyUrl: null,
+        proxyActive: false,
+        fallbackActive: false,
+        killSwitchEnabled: true,
+        killSwitchTripped: true,
+        hostVpnInterfaces: hostVpns,
+        dnsStatus: 'Bloqueado (Kill-Switch VPN ativo)',
+        statusMessage: `KILL-SWITCH ATIVO: tunel ${proxyUrl} inacessivel — navegacao bloqueada para evitar vazamento de IP.`,
         exitIp: this.proxyStatus.exitIp,
       };
     } else {
@@ -1033,6 +1294,10 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
         effectiveProxyUrl: null,
         proxyActive: false,
         fallbackActive: true,
+        killSwitchEnabled: false,
+        killSwitchTripped: false,
+        hostVpnInterfaces: hostVpns,
+        dnsStatus: 'Sistema (fallback direto)',
         statusMessage: `Proxy ${proxyUrl} inacessivel — fallback automatico para conexao direta.`,
         exitIp: this.proxyStatus.exitIp,
       };
@@ -1042,6 +1307,15 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
   }
 
   async refreshExitIp(): Promise<BrowserProxyStatus> {
+    const hostVpns = detectHostVpnInterfaces();
+    if (this.proxyStatus.killSwitchTripped) {
+      this.proxyStatus = {
+        ...this.proxyStatus,
+        hostVpnInterfaces: hostVpns,
+        exitIp: 'BLOQUEADO (Kill-Switch)',
+      };
+      return { ...this.proxyStatus };
+    }
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 3500);
@@ -1053,7 +1327,8 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
         if (data.ip) {
           this.proxyStatus = {
             ...this.proxyStatus,
-            exitIp: this.proxyStatus.proxyActive ? `${data.ip} (via proxy)` : data.ip,
+            hostVpnInterfaces: hostVpns,
+            exitIp: this.proxyStatus.proxyActive ? `${data.ip} (via ${this.proxyStatus.mode.toUpperCase()})` : data.ip,
           };
           return { ...this.proxyStatus };
         }
@@ -1063,6 +1338,7 @@ export class CdpChromiumBrowserProvider implements RemoteBrowserPort {
     }
     this.proxyStatus = {
       ...this.proxyStatus,
+      hostVpnInterfaces: hostVpns,
       exitIp: this.proxyStatus.proxyActive ? 'proxy ativo (LAN)' : 'local / offline',
     };
     return { ...this.proxyStatus };
