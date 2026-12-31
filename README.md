@@ -1,41 +1,40 @@
-# NetTerm CifraChain Chat (BBS TCP + P2P Pós-Quântico + Web UI ヒロ // HIRO)
+# Adão — Web OS Pessoal & Assistente Local-First
 
-Aplicação de sala de chat TCP estilo **BBS / NetTerm** com **criptografia peer-to-peer (P2P) pós-quântica híbrida**, estruturada segundo a abordagem modular **REA** ([`morluto/rea`](https://github.com/morluto/rea)), alinhada à filosofia de segurança do [**CifraChain**](https://github.com/Hir0-0/CifraChain-cryptFiles) e com interface visual baseada no portfólio [**ヒロ // Hiro · Ateliê Digital**](https://hir0-0.github.io/portfolio/).
+**Adão** é um Web OS pessoal multi-dispositivo (PC + celular na mesma rede Wi-Fi), construído sobre a arquitetura modular **REA** ([`morluto/rea`](https://github.com/morluto/rea)) com comunicação **TCP/P2P pós-quântica híbrida** alinhada ao [**CifraChain**](https://github.com/Hir0-0/CifraChain-cryptFiles) e compatibilidade técnica com clientes legados BBS/NetTerm.
 
-> Os recursos originais do repositório (`NettermChatRoom/` com o executável do NetTerm, `font/` e `nodejs-tcp-chat-server-master/`) foram mantidos intactos.
+> **Documentação do Projeto Adão:**
+> - Visão de 12 meses e Roadmap: [`docs/VISAO_ADao.md`](docs/VISAO_ADao.md)
+> - Arquitetura do Assistente Pessoal: [`docs/ARQUITETURA_ASSISTENTE.md`](docs/ARQUITETURA_ASSISTENTE.md)
+> - Arquitetura REA & Criptografia CifraChain: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+> - Histórico de análises anteriores: [`docs/historico/README.md`](docs/historico/README.md)
 
 ---
 
 ## Principais Recursos
 
-- **Interface Visual Alinhada ao Portfólio (`npm run ui`):**
-  - Paleta oficial **ヒロ // HIRO** (`#54D930` verde terminal, `#F2E8D5` creme editorial, `#04B2D9` / `#05AFF2` azul construtivista, `#F2A03D` alerta, `#F25430` erro) com alternância em 1 clique entre **CRT Dark** e **Creme Light**, tipografia **Science Gothic** + **JetBrains Mono**, bordas construtivistas e sombras deslocadas.
-  - **Barra Lateral Direita Fixa** organizada por categorias (**Conexão & Rede**, **Perfil & Sala**, **Segurança & CifraChain** e **Mídia & Arquivos**) para operar tudo com 1 clique, sem precisar decorar comandos.
-  - **Modal de Configuração de Conexão:** escolha entre **Servidor TCP**, **Cliente TCP** ou **P2P Direto (Hamachi / LAN)**, edite IP/Porta, salve **atalhos locais de conexão** e conecte/desconecte visualmente com exibição clara de status e erros.
-  - **Modal de Informações do Usuário:** configure apelido (`nick`), status/bio curta, badge, cor, avatar/ícone e visualize/copie o fingerprint PQC da sessão — **100% sincronizado** com os comandos do terminal (`/nick`, `/status`, `/badge`, `/avatar`, `/color`).
-- **Figurinhas em Arte ASCII Colorida (Estilo WhatsApp):**
-  - Envie imagens (**PNG, JPG, WEBP**) pelo botão na barra lateral, **arrastando e soltando** na tela ou **colando com `Ctrl+V`**.
-  - Renderização em **arte ASCII colorida** preservando cores via spans RLE dentro de uma moldura compacta estilo figurinha (alinhada por remetente, responsiva e com botão de copiar ASCII).
-  - Trafega **criptografada de ponta a ponta (E2EE)** entre peers modernos e aplica **fallback automático em ASCII monocromático** para clientes TCP puros como o **NetTerm**.
-- **Arquitetura Modular REA:** separação estrita em `domain/`, `contracts/`, `ports/`, `providers/`, `application/`, `composition/` e `cli/`, com validação de fronteira via `Result<T, DomainError>`.
-- **Compatibilidade Real com NetTerm / Telnet & Modo Hamachi P2P:**
-  - Autodetecção de protocolo na porta TCP (`CCNET1` E2EE vs Telnet/NetTerm legado com limpeza de IAC `0xFF`, eco, backspace e aviso de texto plano).
-  - Modo **Hamachi / P2P Direto** sem servidor central, pareando diretamente via IP:porta.
-- **Criptografia P2P Pós-Quântica Híbrida (CifraChain):**
-  - Somente bibliotecas consolidadas: **`@noble/post-quantum`** (**NIST FIPS 203 ML-KEM-768** + **NIST FIPS 204 ML-DSA-65**) e **`node:crypto`** (**ECDH P-256**, **HKDF-SHA256**, **AES-256-GCM**, **SHA-256**).
-  - Proteção anti-replay, *Safety Number* verificável e envelopes **`CCHY1`** para `/msg` E2EE mesmo através de um servidor de sala.
-- **Retro / Cyberdeck Web OS (`npm run ui`):**
-  - **Núcleo do OS & Launcher do Portfólio:** desktop com janelas flutuantes (arrastar, redimensionar, minimizar, maximizar, fechar), efeito opcional de scanlines/CRT, barra de tarefas com relógio, status de conexão/E2EE, paleta de comandos (`Ctrl+K`), launcher de projetos do portfólio (`public/apps.json`) via `<iframe>` e botão **"+ Instalar App"**.
-  - **Monitor Climático + Hub de Terrários & Autômatos:** clima ao vivo via Open-Meteo (sem API key) com ícones ASCII coloridos conectado ao barramento do OS, e canvas interativo com **Terrário Vivo**, **Conway's Game of Life** e **Falling Sand**, com opção de fixar como **papel de parede ativo** do desktop.
-  - **GitHub Explorer (Por Sessão) + Notícias RSS + Zine BBS:** navegação de repositórios/arquivos/imagens em ASCII usando `username` ou PAT restrito à `sessionStorage`, agregador RSS/Atom (Tech/Games/Ciência) e editor Markdown/TXT com envio direto para o app **Comms**.
-  - **Laboratório Criativo e Utilitários:** **Estúdio Pixel & ASCII** (16×16/32×32 + importador com contraste → figurinha no Comms), **Deck de Áudio / Synth** (100% Web Audio API), **Dead Drop** (cofre efêmero com autodestruição por downloads/tempo), **Radar de Telemetria** (ping/latência e mapa visual de peers) e **Laboratório CifraChain Sandbox** (testes isolados de cifragem `CCHY1`).
+- **Perfis de Inicialização no Mesmo Binário:**
+  - `npm run webos-personal` — perfil completo de uso pessoal (todos os módulos: Comms, CyberBrowser, Explorer, Office, Arcade Hub + Emuladores GBA/SNES/PS1, EcoSim, Utilitários e Laboratórios).
+  - `npm run webos-business` — perfil focado em produtividade (mesmo binário e servidor, ocultando apenas módulos recreativos do launcher).
+  - `npm run ui` — alias compatível apontando para o perfil `personal`.
+- **Núcleo Web OS Multi-Dispositivo (PC + Celular na LAN):**
+  - Desktop com janelas flutuantes (arrastar, redimensionar, minimizar, maximizar, fechar), efeito opcional de scanlines/CRT, barra de tarefas com relógio, paleta de comandos (`Ctrl+K`), launcher modular (`public/apps.json`) e botão **"+ Instalar App"**.
+  - **Espelhamento Wi-Fi + Shell Mobile (`< 768px`):** bind em `0.0.0.0:3000`, QR Code local, chat PC ↔ Celular em tempo real e troca de arquivos binários de até 25 MB.
+- **Comms TCP/P2P Pós-Quântico (CifraChain) + Figurinhas ASCII Coloridas:**
+  - Criptografia consolidada com **`@noble/post-quantum`** (**NIST FIPS 203 ML-KEM-768** + **NIST FIPS 204 ML-DSA-65**) e **`node:crypto`** (**ECDH P-256**, **HKDF-SHA256**, **AES-256-GCM**, **SHA-256**).
+  - Modos **Servidor TCP**, **Cliente TCP** e **Hamachi / P2P Direto** sem servidor central, mantendo compatibilidade técnica com terminais legados BBS/NetTerm.
+  - Envio de imagens (**PNG, JPG, WEBP**) como **figurinhas em arte ASCII colorida** (via botão, drag-and-drop ou `Ctrl+V`) trafegando em E2EE.
+- **Suíte Completa de Apps Nativos:**
+  - **CyberBrowser:** Chromium headless remoto (até 5 sessões em RAM), bloqueador de rastreadores, proxy/VPN (WARP/Tor/SOCKS5), Nova Identidade e downloads internos.
+  - **Explorer & CyberOffice:** gerenciador de arquivos local + Docs, Planilhas, Slides e PDF (com import/export `.docx` e `.pdf`).
+  - **Arcade Hub & Emuladores:** CyberBomb v2 + 6 jogos nativos LAN + Emuladores WebAssembly (**GBA, SNES e PlayStation 1**) com Save States no servidor, controle mobile universal (`/pad`) e Gamepad USB/BT.
+  - **Laboratórios & Utilitários:** EcoSim + Clima Open-Meteo, GitHub Explorer (por sessão), Notícias RSS, Zine, Estúdio Pixel & ASCII, Synth Web Audio, Dead Drop, Radar de Telemetria, CifraLab Sandbox e Utilitários (Calculadora Científica/Programador/Plotador, Agenda, Pomodoro, Conversor, Kanban, Sprites e Relógio Mundial).
 
 ---
 
 ## Tutorial de Primeiros Passos
 
 ### 1. Pré-requisitos e Instalação
-Instale o **Node.js 20+** (recomendado Node 22 LTS) e baixe o projeto:
+Instale o **Node.js 20+** (recomendado Node 22 LTS) e prepare o projeto:
 
 ```bash
 git clone https://github.com/Hir0-0/NettermChatRoomWorld.git
@@ -44,23 +43,34 @@ npm install
 npm run build
 ```
 
-Opcionalmente, valide o ambiente rodando a suíte de testes:
+Valide o ambiente rodando a suíte de testes:
 ```bash
 npm test
 ```
 
-### 2. Primeiro Teste Local (na Mesma Máquina em 1 Minuto)
-Abra **dois terminais** para experimentar o fluxo completo com a interface visual:
+### 2. Iniciar o Adão Web OS (Uso Pessoal ou Foco/Business)
+```bash
+# Modo pessoal completo (padrão)
+npm run webos-personal
+
+# Modo foco/produtividade (mesmo binário, flag --profile business)
+npm run webos-business
+```
+
+Abra `http://127.0.0.1:3000` no PC ou escaneie o **QR Code (Conectar Celular Wi-Fi)** na barra de tarefas pelo celular na mesma rede.
+
+### 3. Testar Comms TCP/P2P Local (na Mesma Máquina em 1 Minuto)
+Abra **dois terminais** para experimentar o fluxo completo de pareamento E2EE:
 
 1. **Terminal 1 (Host — cria a sala TCP na porta `4040`):**
    ```bash
-   npm run ui -- --ui-port 3000 --nick alice
+   npm run webos-personal -- --ui-port 3000 --nick alice
    ```
    Abra `http://127.0.0.1:3000`, clique em **Configurar Conexão** (barra lateral direita), selecione **Servidor TCP**, confirme `0.0.0.0` e porta `4040`, e clique em **Iniciar Servidor TCP →**.
 
 2. **Terminal 2 (Convidado — conecta como Cliente E2EE):**
    ```bash
-   npm run ui -- --ui-port 3001 --nick bob
+   npm run webos-personal -- --ui-port 3001 --nick bob
    ```
    Abra `http://127.0.0.1:3001`, clique em **Configurar Conexão**, selecione **Cliente TCP**, informe Host `127.0.0.1` e porta `4040`, e clique em **Conectar ao Servidor →**.
 
@@ -69,7 +79,7 @@ Abra **dois terminais** para experimentar o fluxo completo com a interface visua
    - Clique em **Inspecionar Cifra & Chaves** para conferir o *Safety Number* e verificar o peer.
    - Gere uma imagem de teste (`npm run demo:sample-image`) e arraste `assets/sample-bbs.png` para o chat (ou use `Ctrl+V` com qualquer print/imagem) para enviar uma **figurinha em arte ASCII colorida**.
 
-> **Dica de segurança sobre portas:** a interface web (`--ui-port 3000`) roda **localmente** em cada máquina (`127.0.0.1`). O tráfego de rede entre participantes acontece pela **porta TCP do chat** (ex.: `4040`), protegida com CifraChain Hybrid PQC.
+> **Dica de rede:** a interface web (`--ui-port 3000`) escuta na rede local (`0.0.0.0`) para conectar seu PC e celular via Wi-Fi. O tráfego de chat P2P entre salas acontece pela **porta TCP** (ex.: `4040`), protegida com CifraChain Hybrid PQC.
 
 ---
 

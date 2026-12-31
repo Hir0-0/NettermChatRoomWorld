@@ -1,16 +1,18 @@
 /**
- * Cyberdeck OS Desktop, Taskbar, Portfolio App Launcher, "+ Instalar App",
+ * Adão OS Desktop, Taskbar, App Launcher, "+ Instalar App",
  * CRT/Scanlines Toggle, and Quick Command Palette (Ctrl+K).
  */
 (function () {
   'use strict';
 
   const OS = (window.CyberdeckOS = window.CyberdeckOS || {});
+  window.AdaoOS = OS;
   const CRT_STORAGE_KEY = 'cyberdeck_crt_mode';
   const LOCAL_CUSTOM_APPS_KEY = 'cyberdeck_custom_apps_v1';
 
   const state = {
     apps: [],
+    profile: 'personal',
     paletteResults: [],
     paletteIndex: 0,
     commsSnapshot: null,
@@ -96,6 +98,9 @@
       const data = await res.json();
       if (res.ok && data.ok && Array.isArray(data.apps)) {
         state.apps = data.apps;
+        if (data.profile === 'business' || data.profile === 'personal') {
+          state.profile = data.profile;
+        }
         renderDesktopIcons();
         return;
       }
@@ -111,7 +116,7 @@
       state.apps = [
         {
           id: 'comms',
-          name: 'Comms // NetTerm BBS',
+          name: 'Comms // Adão P2P',
           shortName: 'Comms',
           icon: '⇄',
           kind: 'native',
@@ -225,7 +230,7 @@
     addBtn.type = 'button';
     addBtn.className = 'desktop-icon desktop-icon--install';
     addBtn.id = 'desktop-btn-install-app';
-    addBtn.title = 'Instalar nova URL / Web App no desktop do Cyberdeck';
+    addBtn.title = 'Instalar nova URL / Web App no desktop do Adão OS';
     addBtn.innerHTML =
       '<span class="desktop-icon__glyph">+</span>' +
       '<span class="desktop-icon__label">Instalar App</span>' +
@@ -679,7 +684,18 @@
           $('side-btn-users')?.click();
         },
       },
-      // Cyberdeck OS actions
+      // Adão OS actions
+      {
+        id: 'os-about',
+        icon: '◈',
+        title: 'OS: Sobre o Adão Web OS',
+        subtitle: `Perfil ativo: ${state.profile.toUpperCase()} · Arquitetura REA + CifraChain PQC`,
+        keywords: 'sobre about adao versao perfil personal business os',
+        run: () =>
+          showOsToast(
+            `Adão Web OS v1.0 · Perfil: ${state.profile.toUpperCase()} · REA + CifraChain PQC`,
+          ),
+      },
       {
         id: 'os-install-app',
         icon: '+',
@@ -703,7 +719,7 @@
         id: 'os-toggle-theme',
         icon: '◐',
         title: 'OS: Alternar Tema CRT Dark / Creme Light',
-        subtitle: 'Identidade visual ヒロ // HIRO',
+        subtitle: 'Tema visual do Adão OS',
         keywords: 'tema dark light escuro claro creme cores',
         run: () => $('btn-theme-toggle')?.click(),
       },

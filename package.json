@@ -1,9 +1,11 @@
 {
-  "name": "netterm-cifrachain-chat",
+  "name": "adao-web-os",
   "version": "1.0.0",
-  "description": "Aplicacao de sala de chat TCP estilo BBS / NetTerm com criptografia P2P pos-quantica hibrida (CifraChain) e arquitetura modular REA",
+  "private": true,
+  "description": "Adão — Web OS pessoal multi-dispositivo (single-user) com Comms TCP/P2P CifraChain PQC, CyberBrowser, Office, Arcade e arquitetura modular REA",
   "type": "module",
   "bin": {
+    "adao": "./dist/main.js",
     "netterm-chat": "./dist/main.js"
   },
   "scripts": {
@@ -11,7 +13,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "ui": "tsx src/main.ts ui",
+    "webos-personal": "tsx src/main.ts ui --profile personal",
+    "webos-business": "tsx src/main.ts ui --profile business",
+    "ui": "tsx src/main.ts ui --profile personal",
     "server": "tsx src/main.ts server",
     "client": "tsx src/main.ts client",
     "p2p": "tsx src/main.ts p2p",
@@ -22,7 +26,7 @@
   "engines": {
     "node": ">=20.0.0"
   },
-  "license": "MIT",
+  "license": "UNLICENSED",
   "dependencies": {
     "@noble/post-quantum": "^0.4.1",
     "jimp": "^1.6.0"

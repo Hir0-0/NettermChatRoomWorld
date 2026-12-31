@@ -1,13 +1,13 @@
 [
   {
     "id": "comms",
-    "name": "Comms // NetTerm BBS",
+    "name": "Comms // Adão P2P",
     "shortName": "Comms",
     "icon": "⇄",
     "kind": "native",
     "category": "Sistema",
     "accent": "#54D930",
-    "description": "Sala de chat TCP/BBS com criptografia P2P CifraChain (ML-KEM-768 + ECDH P-256 + AES-256-GCM), modo Hamachi, NetTerm legado e figurinhas ASCII coloridas.",
+    "description": "Sala de chat TCP/P2P do Adão com criptografia CifraChain (ML-KEM-768 + ECDH P-256 + AES-256-GCM), modo Hamachi, compatibilidade técnica BBS/NetTerm e figurinhas ASCII coloridas.",
     "defaultWidth": 1060,
     "defaultHeight": 640,
     "builtin": true
@@ -118,13 +118,13 @@
   },
   {
     "id": "telemetry",
-    "name": "Radar // Telemetria OS",
+    "name": "Radar // Telemetria Adão",
     "shortName": "Radar",
     "icon": "◎",
     "kind": "native",
     "category": "Rede",
     "accent": "#04B2D9",
-    "description": "Monitor visual de latência/ping, clientes conectados (E2EE vs NetTerm legado), frames cifrados e saúde do servidor.",
+    "description": "Monitor visual de latência/ping, clientes conectados (E2EE vs legados), frames cifrados e saúde do servidor.",
     "defaultWidth": 760,
     "defaultHeight": 560,
     "builtin": true
@@ -170,13 +170,13 @@
   },
   {
     "id": "explorer",
-    "name": "Explorer // Arquivos do OS",
+    "name": "Explorer // Arquivos do Adão",
     "shortName": "Explorer",
     "icon": "📁",
     "kind": "native",
     "category": "Arquivos",
     "accent": "#F2A03D",
-    "description": "Gerenciador de arquivos estilo Windows Explorer conectado ao storage local do OS (Documentos, Planilhas, Slides, Downloads do CyberBrowser e Imagens).",
+    "description": "Gerenciador de arquivos estilo Windows Explorer conectado ao storage local do Adão OS (Documentos, Planilhas, Slides, Downloads do CyberBrowser e Imagens).",
     "defaultWidth": 900,
     "defaultHeight": 600,
     "builtin": true
@@ -196,7 +196,7 @@
   },
   {
     "id": "utilities",
-    "name": "Utilitários // CyberTools",
+    "name": "Utilitários // Adão Tools",
     "shortName": "Utilitários",
     "icon": "🧰",
     "kind": "native",

@@ -11,6 +11,9 @@ export type CipherSuiteId =
 
 export type NodeRole = 'server' | 'client' | 'p2p';
 
+/** Perfil de inicialização do Adão Web OS (mesmo binário, catálogo adaptado por flag). */
+export type WebOsProfile = 'personal' | 'business';
+
 export type AnsiColorName =
   | 'cyan'
   | 'green'

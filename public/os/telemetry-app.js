@@ -182,7 +182,7 @@
   function openTelemetryApp() {
     OS.wm?.openCustomWindow({
       id: 'telemetry',
-      title: 'Radar // Telemetria Cyberdeck',
+      title: 'Radar // Telemetria Adão',
       shortTitle: 'Radar',
       icon: '◎',
       tag: 'LIVE TELEMETRY',

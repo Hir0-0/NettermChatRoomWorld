@@ -9,7 +9,7 @@ import { UiSessionController } from '../application/ui-session-controller.js';
 import { BombermanService } from '../application/bomberman-service.js';
 import { PadHubService } from '../application/pad-hub-service.js';
 import { ArcadeGamesService } from '../application/arcade/arcade-games-service.js';
-import type { LocalIdentityKeys } from '../domain/types.js';
+import type { LocalIdentityKeys, WebOsProfile } from '../domain/types.js';
 import type {
   ArcadeGamesServicePort,
   BombermanServicePort,
@@ -109,6 +109,7 @@ export async function createPeerNodeRuntime(options: {
 export async function createWebUiRuntime(options: {
   uiHost?: string;
   uiPort?: number;
+  profile?: WebOsProfile;
   nick?: string;
   downloadsDir?: string;
   identityPath?: string;
@@ -132,6 +133,7 @@ export async function createWebUiRuntime(options: {
   arcadeGamesService?: ArcadeGamesServicePort;
   publicDir?: string;
 }): Promise<{
+  readonly profile: WebOsProfile;
   readonly server: HttpUiServer;
   readonly controller: UiSessionController;
   readonly appRegistry: AppRegistryProvider;
@@ -148,6 +150,7 @@ export async function createWebUiRuntime(options: {
   readonly osStorageProvider: OsStorageProvider;
   readonly arcadeGamesService: ArcadeGamesServicePort;
 }> {
+  const profile: WebOsProfile = options.profile === 'business' ? 'business' : 'personal';
   const crypto = new CifraChainCryptoProvider();
   const asciiConverter = new JimpAsciiConverter();
   const fileStore = new LocalFileStore(
@@ -176,6 +179,7 @@ export async function createWebUiRuntime(options: {
     catalogPath: path.join(resolvedPublicDir, 'apps.json'),
     customStorePath:
       options.customAppsPath ?? path.join(process.cwd(), '.netterm-chat', 'custom-apps.json'),
+    profile,
   });
   const weatherProvider = options.weatherProvider ?? new OpenMeteoProvider();
   const githubProvider = options.githubProvider ?? new GitHubSessionProvider({ asciiConverter });
@@ -226,6 +230,7 @@ export async function createWebUiRuntime(options: {
   });
 
   return {
+    profile,
     server,
     controller,
     appRegistry,

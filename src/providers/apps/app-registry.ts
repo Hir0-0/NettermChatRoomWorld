@@ -162,13 +162,31 @@ export function validateAppUrl(rawUrl: string): Result<string, DomainError> {
   }
 }
 
+/** Apps recreativos ocultados automaticamente no perfil webos-business (mesmo binário). */
+const BUSINESS_HIDDEN_APP_IDS = new Set([
+  'arcade-hub',
+  'cyberbomb',
+  'the-well',
+  'beats-studio',
+]);
+
 export class AppRegistryProvider {
   private readonly catalogPath: string;
   private readonly customStorePath: string;
+  private readonly profile: 'personal' | 'business';
 
-  constructor(options: { catalogPath: string; customStorePath: string }) {
+  constructor(options: {
+    catalogPath: string;
+    customStorePath: string;
+    profile?: 'personal' | 'business';
+  }) {
     this.catalogPath = path.resolve(options.catalogPath);
     this.customStorePath = path.resolve(options.customStorePath);
+    this.profile = options.profile === 'business' ? 'business' : 'personal';
+  }
+
+  getProfile(): 'personal' | 'business' {
+    return this.profile;
   }
 
   async listApps(): Promise<readonly CyberdeckAppEntry[]> {
@@ -177,6 +195,9 @@ export class AppRegistryProvider {
     const seen = new Set<string>();
     const merged: CyberdeckAppEntry[] = [];
     for (const app of [...builtins, ...custom]) {
+      if (this.profile === 'business' && app.builtin && BUSINESS_HIDDEN_APP_IDS.has(app.id)) {
+        continue;
+      }
       if (!seen.has(app.id)) {
         seen.add(app.id);
         merged.push(app);

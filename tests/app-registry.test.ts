@@ -138,4 +138,32 @@ describe('Cyberdeck OS AppRegistryProvider (Stage 1 + Popup/Embed Guard)', () =>
     expect(found).toBeDefined();
     expect(found?.openMode).toBe('popup');
   });
+
+  it('supports webos-personal vs webos-business profiles from the same binary without duplicating code', async () => {
+    const { parseCliArgs } = await import('../src/cli/args.js');
+    const parsedPersonal = parseCliArgs(['ui', '--profile', 'personal']);
+    const parsedBusiness = parseCliArgs(['ui', '--profile', 'business']);
+    expect(parsedPersonal.command === 'ui' && parsedPersonal.profile).toBe('personal');
+    expect(parsedBusiness.command === 'ui' && parsedBusiness.profile).toBe('business');
+
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'adao-profiles-'));
+    cleanups.push(() => fs.rm(tmpDir, { recursive: true, force: true }));
+
+    const catalogPath = path.resolve(process.cwd(), 'public', 'apps.json');
+    const customStorePath = path.join(tmpDir, 'custom.json');
+
+    const personalReg = new AppRegistryProvider({ catalogPath, customStorePath, profile: 'personal' });
+    const businessReg = new AppRegistryProvider({ catalogPath, customStorePath, profile: 'business' });
+
+    const personalApps = await personalReg.listApps();
+    const businessApps = await businessReg.listApps();
+
+    expect(personalReg.getProfile()).toBe('personal');
+    expect(businessReg.getProfile()).toBe('business');
+    expect(personalApps.some((a) => a.id === 'arcade-hub')).toBe(true);
+    expect(businessApps.some((a) => a.id === 'arcade-hub')).toBe(false);
+    expect(businessApps.some((a) => a.id === 'comms')).toBe(true);
+    expect(businessApps.some((a) => a.id === 'cyberoffice')).toBe(true);
+    expect(businessApps.some((a) => a.id === 'cyberbrowser')).toBe(true);
+  });
 });

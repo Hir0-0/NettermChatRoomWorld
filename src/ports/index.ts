@@ -123,3 +123,6 @@ export type { PadHubServicePort, PadHubListener } from './pad-port.js';
 export type { EmulatorSaveStatePort } from './emulator-port.js';
 export type { RemoteBrowserPort, BrowserEventListener } from './browser-port.js';
 export type { ArcadeGamesServicePort, ArcadeStateListener } from './arcade-games-port.js';
+export type { DeadDropStorePort } from './deaddrop-port.js';
+export type { TelemetryProviderPort } from './telemetry-port.js';
+export type { WifiBridgePort } from './wifi-bridge-port.js';

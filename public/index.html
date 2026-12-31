@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ヒロ // HIRO — Cyberdeck Web OS · Comms &amp; CifraChain P2P</title>
-  <meta name="description" content="Retro/Cyberdeck Web OS com Comms (Chatroom TCP/BBS NetTerm + CifraChain P2P Pós-Quântico), janelas flutuantes, launcher de apps do portfólio e figurinhas ASCII coloridas." />
+  <title>Adão // Web OS · Comms &amp; CifraChain P2P</title>
+  <!-- Compatível tecnicamente com clientes legados BBS/NetTerm na camada TCP -->
+  <meta name="description" content="Adão — Web OS pessoal multi-dispositivo com Comms P2P Pós-Quântico (CifraChain), janelas flutuantes, CyberBrowser, Explorer, Office, Arcade e arquitetura REA." />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -37,25 +38,25 @@
 </head>
 <body>
   <div class="os-desktop" id="cyberdeck-desktop">
-    <!-- Papel de parede tático / construtivista do Cyberdeck -->
+    <!-- Papel de parede tático / construtivista do Adão OS -->
     <div class="os-wallpaper" id="os-wallpaper" aria-hidden="true">
       <div class="os-wallpaper__watermark">
-        <span>ヒロ // hiro · cyberdeck web os</span>
-        <strong>ATELIÊ_OS</strong>
+        <span>adão // web os pessoal</span>
+        <strong>ADÃO_OS</strong>
       </div>
     </div>
 
-    <!-- Grade de ícones do desktop (Comms + Portfólio + "+ Instalar App") -->
+    <!-- Grade de ícones do desktop (Comms + Apps + "+ Instalar App") -->
     <nav class="os-desktop-icons" id="os-desktop-icons" aria-label="Aplicativos no desktop"></nav>
 
     <!-- Camada de janelas flutuantes -->
     <div class="os-windows-layer" id="os-windows-layer">
       <!-- Janela Nativa: Comms (100% da interface atual do chat preservada) -->
-      <section class="os-win os-win--native is-focused" id="win-comms" role="region" aria-label="Comms — NetTerm CifraChain">
+      <section class="os-win os-win--native is-focused" id="win-comms" role="region" aria-label="Comms — Adão CifraChain">
         <div class="os-win__titlebar">
           <div class="os-win__title-group">
             <span class="os-win__icon">⇄</span>
-            <span class="os-win__title">Comms // NetTerm CifraChain</span>
+            <span class="os-win__title">Comms // Adão P2P</span>
             <span class="os-win__tag mono">NATIVO · P2P PQC</span>
           </div>
           <div class="os-win__controls">
@@ -66,13 +67,13 @@
         </div>
         <div class="os-win__body">
   <div class="app-shell">
-    <!-- Cabeçalho alinhado ao portfólio ヒロ // HIRO -->
+    <!-- Cabeçalho do Comms no Adão OS -->
     <header class="site-header">
       <div class="brand-group">
-        <div class="brand-mark" aria-hidden="true">ヒロ</div>
+        <div class="brand-mark" aria-hidden="true">AD</div>
         <div class="brand-text">
-          <span class="hiro-kicker prompt mono">ヒロ // hiro · cifrachain bbs</span>
-          <h1 class="brand-title">NETTERM<span>_P2P</span></h1>
+          <span class="hiro-kicker prompt mono">adão // comms · cifrachain p2p</span>
+          <h1 class="brand-title">ADÃO<span>_COMMS</span></h1>
         </div>
       </div>
 
@@ -292,7 +293,7 @@
     </section>
 
     <!-- Navegação Mobile Dedicada (<= 768px) -->
-    <nav class="os-mobile-nav" id="os-mobile-nav" aria-label="Navegação Mobile do Cyberdeck">
+    <nav class="os-mobile-nav" id="os-mobile-nav" aria-label="Navegação Mobile do Adão">
       <button type="button" class="mob-nav-btn is-active" data-mob-tab="comms">
         <span>⇄</span>
         <small>Comms</small>
@@ -311,11 +312,11 @@
       </button>
     </nav>
 
-    <!-- Barra de Tarefas Cyberdeck OS -->
-    <footer class="os-taskbar" id="cyberdeck-taskbar" aria-label="Barra de tarefas do Cyberdeck OS">
+    <!-- Barra de Tarefas Adão OS -->
+    <footer class="os-taskbar" id="cyberdeck-taskbar" aria-label="Barra de tarefas do Adão OS">
       <div class="os-taskbar__left">
-        <button type="button" class="tb-launcher-btn" id="tb-btn-launcher" title="Abrir Launcher / Paleta (Ctrl+K)">
-          <span>ヒロ</span>
+        <button type="button" class="tb-launcher-btn" id="tb-btn-launcher" title="Abrir Launcher / Paleta do Adão (Ctrl+K)">
+          <span>ADÃO</span>
           <span>OS</span>
         </button>
         <div class="tb-windows" id="tb-windows"></div>
@@ -335,7 +336,7 @@
         <button type="button" class="tb-pill" id="tb-btn-palette" title="Paleta de comandos rápida (Ctrl+K)">Ctrl+K</button>
         <button type="button" class="tb-pill is-active tb-pill--hide-sm" id="tb-btn-crt" title="Alternar efeito CRT / Scanlines">[CRT ON]</button>
         <button type="button" class="tb-pill tb-pill--hide-sm" id="tb-btn-theme" title="Alternar tema Dark / Creme">[DARK]</button>
-        <div class="tb-clock" title="Relógio local do Cyberdeck">
+        <div class="tb-clock" title="Relógio local do Adão">
           <span id="tb-clock-time">00:00:00</span>
           <small id="tb-clock-date">--/--</small>
         </div>
@@ -370,7 +371,7 @@
       <div class="mode-selector" role="radiogroup" aria-label="Modo de operação">
         <button type="button" class="mode-card is-selected" data-conn-mode="server">
           <strong>Servidor TCP</strong>
-          <span>Cria uma sala BBS que aceita clientes E2EE e NetTerm legado</span>
+          <span>Cria uma sala TCP compatível com clientes E2EE e terminais legados</span>
         </button>
         <button type="button" class="mode-card" data-conn-mode="client">
           <strong>Cliente TCP</strong>
@@ -395,8 +396,8 @@
         </div>
 
         <label class="field" id="field-room-name">
-          <span>Nome da Sala BBS</span>
-          <input type="text" id="input-conn-room" value="NetTerm CifraChain BBS" maxlength="60" />
+          <span>Nome da Sala</span>
+          <input type="text" id="input-conn-room" value="Sala Adão CifraChain" maxlength="60" />
         </label>
 
         <label class="field is-hidden" id="field-peer-address">
@@ -661,7 +662,7 @@
         <label class="field">
           <span>Modo de Abertura</span>
           <select id="input-app-open-mode">
-            <option value="iframe" selected>Janela Interna (iframe dentro do Cyberdeck OS)</option>
+            <option value="iframe" selected>Janela Interna (iframe dentro do Adão OS)</option>
             <option value="popup">Janela Externa / Popup (ideal para YT Music, Spotify, Discord, GitHub)</option>
           </select>
         </label>
@@ -685,7 +686,7 @@
 
         <label class="field">
           <span>Descrição curta (opcional)</span>
-          <input type="text" id="input-app-desc" maxlength="120" placeholder="Ferramenta ou app pessoal executado no Cyberdeck" />
+          <input type="text" id="input-app-desc" maxlength="120" placeholder="Ferramenta ou app pessoal executado no Adão OS" />
         </label>
 
         <label class="checkbox-field">
@@ -762,7 +763,7 @@
         <input
           type="text"
           id="palette-input"
-          placeholder="Buscar app, comando do Comms ou ação do Cyberdeck OS..."
+          placeholder="Buscar app, comando do Comms ou ação do Adão OS..."
           autocomplete="off"
         />
         <span class="palette-kbd">ESC</span>

@@ -2,7 +2,7 @@
  * Zero-dependency CLI argument parser for server, client, p2p, ascii, and keygen subcommands.
  */
 
-import type { AsciiCharsetMode } from '../domain/types.js';
+import type { AsciiCharsetMode, WebOsProfile } from '../domain/types.js';
 
 export type CliCommand =
   | {
@@ -53,6 +53,7 @@ export type CliCommand =
       readonly command: 'ui';
       readonly uiHost: string;
       readonly uiPort: number;
+      readonly profile: WebOsProfile;
       readonly nick?: string;
       readonly downloadsDir?: string;
       readonly identityPath?: string;
@@ -125,23 +126,27 @@ export function parseCliArgs(argv: readonly string[]): CliCommand {
   };
 
   switch (sub.toLowerCase()) {
-    case 'ui':
+    case 'ui': {
+      const rawProfile = (getOne('profile') ?? process.env.ADAO_PROFILE ?? 'personal').toLowerCase();
+      const profile: WebOsProfile = rawProfile === 'business' ? 'business' : 'personal';
       return {
         command: 'ui',
         uiHost: getOne('ui-host') ?? getOne('host') ?? '0.0.0.0',
         uiPort: parsePort(3000, flags.has('ui-port') ? 'ui-port' : 'port'),
+        profile,
         nick: getOne('nick'),
         downloadsDir: getOne('downloads'),
         identityPath: getOne('identity'),
         historyPath: getOne('history-file'),
       };
+    }
 
     case 'server':
       return {
         command: 'server',
         host: getOne('host') ?? '0.0.0.0',
         port: parsePort(4040),
-        roomName: getOne('room') ?? 'NetTerm CifraChain BBS',
+        roomName: getOne('room') ?? 'Sala Adao CifraChain',
         strictE2ee: hasFlag('strict-e2ee'),
         identityPath: getOne('identity'),
         historyPath: getOne('history-file'),
@@ -210,22 +215,26 @@ export function parseCliArgs(argv: readonly string[]): CliCommand {
 export function renderCliUsage(): string {
   return [
     '==============================================================================',
-    '  NETTERM CIFRACHAIN CHAT :: BBS TCP + P2P HIBRIDO POS-QUANTICO (REA)',
+    '  ADAO :: WEB OS PESSOAL + COMMS P2P HIBRIDO POS-QUANTICO (REA)',
     '==============================================================================',
     'Uso:',
-    '  npm run ui     -- [--ui-port 3000] [--nick <apelido>]',
-    '  npm run server -- [--host 0.0.0.0] [--port 4040] [--room "Nome"] [--strict-e2ee]',
-    '  npm run client -- --host <IP> [--port 4040] [--nick <apelido>]',
-    '  npm run p2p    -- [--host 0.0.0.0] [--port 4040] [--nick <apelido>] [--peer <IP:PORTA>]',
-    '  npm run ascii  -- <imagem.png> [--width 72] [--mode standard|detailed|blocks|compact] [--compact] [--color]',
-    '  npm run keygen -- [--out .netterm-chat/identity.json]',
+    '  npm run webos-personal -- [--ui-port 3000] [--nick <apelido>]',
+    '  npm run webos-business -- [--ui-port 3000] [--nick <apelido>]',
+    '  npm run ui             -- [--profile personal|business] [--ui-port 3000] [--nick <apelido>]',
+    '  npm run server         -- [--host 0.0.0.0] [--port 4040] [--room "Nome"] [--strict-e2ee]',
+    '  npm run client         -- --host <IP> [--port 4040] [--nick <apelido>]',
+    '  npm run p2p            -- [--host 0.0.0.0] [--port 4040] [--nick <apelido>] [--peer <IP:PORTA>]',
+    '  npm run ascii          -- <imagem.png> [--width 72] [--mode standard|detailed|blocks|compact] [--compact] [--color]',
+    '  npm run keygen         -- [--out .netterm-chat/identity.json]',
     '',
     'Exemplos:',
-    '  1) Interface Grafica Web (Portfolio Hiro + Modais + Barra Lateral + Figurinhas ASCII):',
-    '     npm run ui -- --ui-port 3000',
-    '  2) Servidor BBS TCP (aceita NetTerm legado + clientes E2EE CifraChain):',
+    '  1) Adao Web OS (Uso Pessoal completo — PC + Celular na LAN):',
+    '     npm run webos-personal -- --ui-port 3000',
+    '  2) Adao Web OS (Perfil Foco / Produtividade — mesmo binario):',
+    '     npm run webos-business -- --ui-port 3000',
+    '  3) Servidor TCP (compativel com clientes E2EE CifraChain e terminais legados BBS/NetTerm):',
     '     npm run server -- --port 4040',
-    '  3) Modo Hamachi / P2P Direto (sem servidor central):',
+    '  4) Modo Hamachi / P2P Direto (sem servidor central):',
     '     Peer A: npm run p2p -- --port 4040 --nick alice',
     '     Peer B: npm run p2p -- --port 4041 --nick bob --peer 25.10.20.30:4040',
     '==============================================================================',

@@ -11,15 +11,15 @@
 
   const DEFAULT_DRAFT = {
     id: 'zine-welcome',
-    title: 'Boletim #01 — Cyberdeck BBS',
+    title: 'Boletim #01 — Adão OS',
     body: [
-      '# Boletim do Ateliê BBS',
+      '# Boletim do Adão OS',
       '',
       'Escreva notas rápidas em **Markdown** ou texto puro.',
       '',
       '- Salvo automaticamente no navegador',
       '- Clique em **Publicar Boletim no Comms** para enviar na sala',
-      '- Compatível com `NetTerm` e `CifraChain E2EE`',
+      '- Compatível com `CifraChain E2EE` e terminais legados',
       '',
       '> "Código, estética, traço e ritmo no mesmo terminal."',
     ].join('\n'),

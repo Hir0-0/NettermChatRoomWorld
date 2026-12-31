@@ -15,85 +15,30 @@ import {
   sanitizeBadge,
   sanitizeNickname,
   type AnsiColorName,
-  type ColoredAsciiStickerData,
 } from '../../domain/types.js';
+import {
+  MAX_WIFI_FILE_BYTES,
+  type WifiChatMessage,
+  type WifiDevicePeer,
+  type WifiEcoSimAction,
+  type WifiSharedFileSummary,
+  type WifiStickerBroadcast,
+} from '../../domain/wifi-bridge-types.js';
+import type { WifiBridgePort } from '../../ports/wifi-bridge-port.js';
 
-export interface WifiDevicePeer {
-  readonly clientId: string;
-  readonly nick: string;
-  readonly avatar: string;
-  readonly color: AnsiColorName;
-  readonly badge: string;
-  readonly deviceType: 'pc' | 'mobile';
-  readonly lastSeenAt: number;
-}
-
-export interface WifiChatMessage {
-  readonly id: string;
-  readonly clientId: string;
-  readonly senderNick: string;
-  readonly senderAvatar: string;
-  readonly senderColor: AnsiColorName;
-  readonly senderBadge: string;
-  readonly deviceType: 'pc' | 'mobile';
-  readonly body: string;
-  readonly timestamp: string;
-}
-
-export interface WifiSharedFileSummary {
-  readonly id: string;
-  readonly fileName: string;
-  readonly mimeType: string;
-  readonly isImage: boolean;
-  readonly sizeBytes: number;
-  readonly sha256: string;
-  readonly senderNick: string;
-  readonly senderClientId: string;
-  readonly deviceType: 'pc' | 'mobile';
-  readonly uploadedAt: string;
-  readonly downloadUrl: string;
-  readonly previewUrl?: string;
-}
+export {
+  MAX_WIFI_FILE_BYTES,
+  type WifiChatMessage,
+  type WifiDevicePeer,
+  type WifiEcoSimAction,
+  type WifiSharedFileSummary,
+  type WifiStickerBroadcast,
+};
 
 interface StoredWifiFile extends WifiSharedFileSummary {
   readonly data: Buffer;
 }
 
-export interface WifiStickerBroadcast {
-  readonly id: string;
-  readonly clientId: string;
-  readonly senderNick: string;
-  readonly senderAvatar: string;
-  readonly senderColor: AnsiColorName;
-  readonly senderBadge: string;
-  readonly fileName: string;
-  readonly sticker: ColoredAsciiStickerData;
-  readonly timestamp: string;
-}
-
-export interface WifiEcoSimAction {
-  readonly clientId: string;
-  readonly kind: 'paint' | 'paint_batch' | 'mode' | 'dayMode' | 'control' | 'stamp' | 'sync';
-  readonly mode?: 'terrarium' | 'life' | 'sand';
-  readonly dayMode?: 'auto' | 'day' | 'night';
-  readonly dayPhase?: number;
-  readonly running?: boolean;
-  readonly action?: 'toggle' | 'step' | 'seed' | 'clear';
-  readonly stamp?: 'glider' | 'pulsar';
-  readonly x?: number;
-  readonly y?: number;
-  readonly cx?: number;
-  readonly cy?: number;
-  readonly mat?: string | number;
-  readonly radius?: number;
-  readonly points?: ReadonlyArray<{ cx: number; cy: number; mat: string | number; radius: number }>;
-  readonly tick?: number;
-  readonly gridB64?: string;
-  readonly energyB64?: string;
-  readonly timestamp: string;
-}
-
-export const MAX_WIFI_FILE_BYTES = 25 * 1024 * 1024; // 25 MiB
 const MAX_STORED_FILES = 32;
 const MAX_CHAT_HISTORY = 100;
 const DEVICE_TTL_MS = 90_000;
@@ -129,7 +74,7 @@ export function inferMimeType(fileName: string, providedMime?: string): string {
   return EXT_MIME_MAP[ext] ?? 'application/octet-stream';
 }
 
-export class WifiBridgeStore {
+export class WifiBridgeStore implements WifiBridgePort {
   private readonly peers = new Map<string, WifiDevicePeer>();
   private readonly messages: WifiChatMessage[] = [];
   private readonly files = new Map<string, StoredWifiFile>();

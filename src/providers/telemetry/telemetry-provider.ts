@@ -4,36 +4,28 @@
  * encrypted frame counters, and active Dead Drops without mutating any state.
  */
 
-import type { UiFullSnapshot } from '../../application/ui-session-controller.js';
+import type {
+  TelemetryClientEntry,
+  TelemetryConnectionMode,
+  TelemetryConnectionStatus,
+  TelemetrySnapshot,
+  TelemetrySnapshotInput,
+} from '../../domain/telemetry-types.js';
+import type { TelemetryProviderPort } from '../../ports/telemetry-port.js';
 
-export interface TelemetrySnapshot {
-  readonly serverTimestamp: string;
-  readonly uptimeSeconds: number;
-  readonly memoryRssMb: number;
-  readonly heapUsedMb: number;
-  readonly connectionStatus: UiFullSnapshot['connection']['status'];
-  readonly mode: UiFullSnapshot['connection']['mode'];
-  readonly endpoint: string;
-  readonly totalClients: number;
-  readonly e2eeClients: number;
-  readonly legacyClients: number;
-  readonly activeEncryptedSessions: number;
-  readonly totalTxFrames: number;
-  readonly totalRxFrames: number;
-  readonly activeDeadDrops: number;
-  readonly clients: readonly {
-    readonly nick: string;
-    readonly transportMode: string;
-    readonly verified: boolean;
-    readonly fingerprintShort: string;
-  }[];
-}
+export type {
+  TelemetryClientEntry,
+  TelemetryConnectionMode,
+  TelemetryConnectionStatus,
+  TelemetrySnapshot,
+  TelemetrySnapshotInput,
+};
 
-export class TelemetryProvider {
+export class TelemetryProvider implements TelemetryProviderPort {
   private readonly startedAtMs = Date.now();
 
   buildSnapshot(params: {
-    uiSnapshot: UiFullSnapshot;
+    uiSnapshot: TelemetrySnapshotInput;
     activeDeadDrops: number;
   }): TelemetrySnapshot {
     const { uiSnapshot, activeDeadDrops } = params;

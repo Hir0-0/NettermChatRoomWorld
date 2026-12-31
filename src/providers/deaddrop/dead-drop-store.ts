@@ -5,47 +5,15 @@
  */
 
 import crypto from 'node:crypto';
+import type {
+  ClaimedDeadDrop,
+  CreateDeadDropRequest,
+  DeadDropSummary,
+} from '../../domain/deaddrop-types.js';
 import { domainError, err, ok, type DomainError, type Result } from '../../domain/result.js';
+import type { DeadDropStorePort } from '../../ports/deaddrop-port.js';
 
-export interface CreateDeadDropRequest {
-  readonly kind: 'note' | 'file';
-  readonly title?: string;
-  readonly fileName?: string;
-  readonly contentText?: string;
-  readonly dataB64?: string;
-  /** Auto-destroy after N downloads/reads (default 1 = burn-after-read) */
-  readonly maxDownloads?: number;
-  /** Auto-destroy after N minutes (1..1440, default 10) */
-  readonly ttlMinutes?: number;
-  readonly senderNick?: string;
-}
-
-export interface DeadDropSummary {
-  readonly id: string;
-  readonly kind: 'note' | 'file';
-  readonly title: string;
-  readonly fileName: string | null;
-  readonly sizeBytes: number;
-  readonly senderNick: string;
-  readonly remainingDownloads: number;
-  readonly maxDownloads: number;
-  readonly createdAt: string;
-  readonly expiresAt: string;
-  readonly remainingSeconds: number;
-}
-
-export interface ClaimedDeadDrop {
-  readonly id: string;
-  readonly kind: 'note' | 'file';
-  readonly title: string;
-  readonly fileName: string | null;
-  readonly contentText?: string;
-  readonly dataB64?: string;
-  readonly sizeBytes: number;
-  readonly senderNick: string;
-  readonly destroyed: boolean;
-  readonly remainingDownloads: number;
-}
+export type { ClaimedDeadDrop, CreateDeadDropRequest, DeadDropSummary };
 
 interface StoredDeadDrop {
   readonly id: string;
@@ -65,7 +33,7 @@ interface StoredDeadDrop {
 const MAX_DROP_BYTES = 10 * 1024 * 1024; // 10 MiB per in-memory drop
 const MAX_ACTIVE_DROPS = 50;
 
-export class DeadDropStore {
+export class DeadDropStore implements DeadDropStorePort {
   private readonly items = new Map<string, StoredDeadDrop>();
   private readonly nowFn: () => number;
 
