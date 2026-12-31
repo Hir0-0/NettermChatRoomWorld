@@ -173,6 +173,27 @@ async function startDesktopApp() {
     mainWindow?.show();
   });
 
+  // Salva snapshot cifrado da sessão atual rapidamente (máx. 600ms) antes de fechar
+  let closeFlushStarted = false;
+  mainWindow.on('close', (ev) => {
+    if (closeFlushStarted || !mainWindow || mainWindow.isDestroyed()) return;
+    closeFlushStarted = true;
+    ev.preventDefault();
+    const win = mainWindow;
+    const flushPromise = win.webContents
+      .executeJavaScript(
+        'window.AdaoOS?.session?.exportNow?.({ encrypt: true, saveToDisk: true, download: false, silent: true })',
+        true,
+      )
+      .catch(() => null);
+    const timeoutPromise = new Promise((resolve) => setTimeout(resolve, 600));
+    void Promise.race([flushPromise, timeoutPromise]).finally(() => {
+      if (!win.isDestroyed()) {
+        win.destroy();
+      }
+    });
+  });
+
   // Decisão do usuário: fechar no X encerra o servidor e fecha o aplicativo imediatamente
   mainWindow.on('closed', () => {
     mainWindow = null;

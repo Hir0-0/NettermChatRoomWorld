@@ -126,3 +126,8 @@ export type { ArcadeGamesServicePort, ArcadeStateListener } from './arcade-games
 export type { DeadDropStorePort } from './deaddrop-port.js';
 export type { TelemetryProviderPort } from './telemetry-port.js';
 export type { WifiBridgePort } from './wifi-bridge-port.js';
+export type {
+  SessionExportOutput,
+  SessionImportOutput,
+  SessionSnapshotPort,
+} from './session-snapshot-port.js';

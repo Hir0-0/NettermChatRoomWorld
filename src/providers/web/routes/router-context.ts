@@ -11,6 +11,7 @@ import type { RemoteBrowserPort } from '../../../ports/browser-port.js';
 import type { DeadDropStorePort } from '../../../ports/deaddrop-port.js';
 import type { EmulatorSaveStatePort } from '../../../ports/emulator-port.js';
 import type { PadHubServicePort } from '../../../ports/pad-port.js';
+import type { SessionSnapshotPort } from '../../../ports/session-snapshot-port.js';
 import type { TelemetryProviderPort } from '../../../ports/telemetry-port.js';
 import type { WifiBridgePort } from '../../../ports/wifi-bridge-port.js';
 import type { AppRegistryProvider } from '../../apps/app-registry.js';
@@ -46,6 +47,7 @@ export interface HttpRouterContext {
   readonly browserProvider?: RemoteBrowserPort;
   readonly osStorageProvider?: OsStorageProvider;
   readonly arcadeGamesService?: ArcadeGamesServicePort;
+  readonly sessionSnapshotProvider?: SessionSnapshotPort;
   readonly wifiBridge: WifiBridgePort;
   readonly publicDir: string;
   readonly host: string;

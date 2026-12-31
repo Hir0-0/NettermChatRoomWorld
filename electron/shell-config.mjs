@@ -93,6 +93,7 @@ export function resolveDesktopRuntimePaths({
     osStorageDir,
     browserDownloadsDir: path.join(osStorageDir, 'Downloads'),
     browserBookmarksPath: path.join(stateDir, 'browser-bookmarks.json'),
+    sessionSnapshotsDir: path.join(stateDir, 'sessions'),
   };
 }
 
@@ -181,6 +182,7 @@ export async function bootEmbeddedRuntime({ createWebUiRuntime, launchOptions, p
       osStorageDir: paths.osStorageDir,
       browserDownloadsDir: paths.browserDownloadsDir,
       browserBookmarksPath: paths.browserBookmarksPath,
+      sessionSnapshotsDir: paths.sessionSnapshotsDir,
     });
     const address = await runtime.server.start();
     return { runtime, address };

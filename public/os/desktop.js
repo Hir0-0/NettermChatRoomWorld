@@ -739,6 +739,39 @@
         keywords: 'minimizar desktop mostrar icones esconder janelas',
         run: () => OS.wm?.minimizeAll(),
       },
+      // Sessão Portável (Export/Import com SHA-256 e CifraChain CCHY1)
+      {
+        id: 'session-export-encrypted',
+        icon: '⛨',
+        title: 'Sessão: Exportar Snapshot Cifrado (CifraChain .adao.json)',
+        subtitle: 'Empacota janelas, Zine, favoritos e apps com CifraChain CCHY1 + SHA-256',
+        keywords: 'sessao session exportar backup cifrado cifrachain snapshot salvar adao',
+        run: () => void exportSessionNow({ encrypt: true, saveToDisk: true, download: true }),
+      },
+      {
+        id: 'session-export-plain',
+        icon: '⇩',
+        title: 'Sessão: Exportar Snapshot JSON (Texto Plano + SHA-256)',
+        subtitle: 'Exporta arquivo portátil .adao.json verificável por SHA-256',
+        keywords: 'sessao session exportar json plano backup portatil snapshot',
+        run: () => void exportSessionNow({ encrypt: false, saveToDisk: true, download: true }),
+      },
+      {
+        id: 'session-restore-disk',
+        icon: '↺',
+        title: 'Sessão: Restaurar Última Sessão Salva no Disco',
+        subtitle: 'Carrega latest-session.adao.json (janelas, notas, favoritos e apps)',
+        keywords: 'sessao session restaurar ultimo backup disco latest carregar',
+        run: () => void importLatestSessionFromDisk(),
+      },
+      {
+        id: 'session-import-file',
+        icon: '⇧',
+        title: 'Sessão: Importar Arquivo de Sessão (.adao.json)',
+        subtitle: 'Seleciona um snapshot local cifrado ou plano para restaurar o workspace',
+        keywords: 'sessao session importar arquivo carregar backup restaurar adao',
+        run: () => pickAndImportSessionFile(),
+      },
     );
 
     return commands;
@@ -952,7 +985,226 @@
       }
     });
 
+    // Persistência automática discreta ao fechar aba/navegador
+    window.addEventListener('beforeunload', () => {
+      try {
+        if (typeof navigator.sendBeacon === 'function') {
+          const body = JSON.stringify({
+            encrypt: true,
+            saveToDisk: true,
+            clientState: collectClientSessionState(),
+          });
+          navigator.sendBeacon(
+            '/api/session/export',
+            new Blob([body], { type: 'application/json' }),
+          );
+        }
+      } catch {}
+    });
+
     void loadApps();
+  }
+
+  // ================= SESSÃO PORTÁVEL (EXPORT / IMPORT .ADAO.JSON) =================
+  const ZINE_STORAGE_KEY = 'cyberdeck_zine_drafts_v1';
+
+  function collectClientSessionState() {
+    const rawWindows = OS.wm?.listWindows?.() || [];
+    const windows = rawWindows.map((w) => ({
+      id: String(w.id),
+      title: typeof w.title === 'string' ? w.title : undefined,
+      minimized: Boolean(w.minimized),
+      maximized: Boolean(w.maximized),
+    }));
+
+    let zineDrafts = [];
+    try {
+      const rawZine = localStorage.getItem(ZINE_STORAGE_KEY);
+      if (rawZine) {
+        const parsed = JSON.parse(rawZine);
+        if (Array.isArray(parsed)) {
+          zineDrafts = parsed
+            .filter((d) => d && typeof d.id === 'string' && typeof d.body === 'string')
+            .map((d) => ({
+              id: d.id,
+              title: typeof d.title === 'string' ? d.title : 'Sem título',
+              body: d.body,
+              updatedAt: typeof d.updatedAt === 'string' ? d.updatedAt : undefined,
+            }));
+        }
+      }
+    } catch {}
+
+    const themeAttr = document.documentElement.getAttribute('data-theme');
+    const crtAttr = document.documentElement.getAttribute('data-crt');
+
+    return {
+      windows,
+      zineDrafts,
+      theme: themeAttr === 'light' ? 'light' : 'dark',
+      crt: crtAttr === 'off' ? 'off' : 'on',
+    };
+  }
+
+  function triggerJsonFileDownload(filename, payloadObj) {
+    const blob = new Blob([JSON.stringify(payloadObj, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  async function exportSessionNow(opts = {}) {
+    const encrypt = opts.encrypt !== false;
+    const saveToDisk = opts.saveToDisk !== false;
+    const download = Boolean(opts.download);
+    const silent = Boolean(opts.silent);
+
+    try {
+      const res = await fetch('/api/session/export', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          encrypt,
+          saveToDisk,
+          clientState: collectClientSessionState(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `Erro HTTP ${res.status}`);
+      }
+
+      if (download && data.envelope) {
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+        const modeTag = encrypt ? 'pqc' : 'plain';
+        triggerJsonFileDownload(`adao-session-${modeTag}-${stamp}.adao.json`, data.envelope);
+      }
+
+      if (!silent) {
+        const modeLabel = data.summary?.encrypted ? 'CifraChain CCHY1' : 'JSON + SHA-256';
+        showOsToast(`Sessão exportada (${modeLabel}).`);
+      }
+      return data;
+    } catch (err) {
+      if (!silent) {
+        showOsToast(`Falha ao exportar sessão: ${err.message}`, true);
+      }
+      return null;
+    }
+  }
+
+  function applyRestoredSession(data) {
+    if (!data || !data.payload) return;
+
+    if (Array.isArray(data.apps)) {
+      state.apps = data.apps;
+      renderDesktopIcons();
+    }
+
+    const cs = data.payload.clientState || {};
+    if (cs.crt === 'on' || cs.crt === 'off') {
+      applyCrtSetting(cs.crt === 'on');
+    }
+
+    if (cs.theme === 'dark' || cs.theme === 'light') {
+      const curTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+      if (curTheme !== cs.theme) {
+        const toggleBtn = $('btn-theme-toggle');
+        if (toggleBtn) toggleBtn.click();
+        else document.documentElement.setAttribute('data-theme', cs.theme);
+      }
+    }
+
+    if (Array.isArray(cs.zineDrafts) && cs.zineDrafts.length > 0) {
+      try {
+        localStorage.setItem(ZINE_STORAGE_KEY, JSON.stringify(cs.zineDrafts));
+      } catch {}
+    }
+
+    if (Array.isArray(cs.windows)) {
+      for (const winSnap of cs.windows) {
+        if (!winSnap || typeof winSnap.id !== 'string') continue;
+        const app = state.apps.find((a) => a.id === winSnap.id);
+        if (app && app.openMode !== 'popup') {
+          launchApp(app);
+        } else if (winSnap.id === 'comms') {
+          OS.wm?.openOrFocus('comms');
+        }
+      }
+    }
+
+    OS.bus?.emit('session:restored', data);
+  }
+
+  async function importSessionEnvelope(envelope) {
+    try {
+      const res = await fetch('/api/session/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ envelope }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `Erro HTTP ${res.status}`);
+      }
+      applyRestoredSession(data);
+      const r = data.restored || {};
+      showOsToast(
+        `Sessão restaurada (+${r.customAppsAdded || 0} apps, +${r.bookmarksAdded || 0} favoritos, ${r.windowsCount || 0} janelas).`,
+      );
+      return data;
+    } catch (err) {
+      showOsToast(`Falha ao importar sessão: ${err.message}`, true);
+      return null;
+    }
+  }
+
+  async function importLatestSessionFromDisk() {
+    try {
+      const res = await fetch('/api/session/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fromDisk: true }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `Erro HTTP ${res.status}`);
+      }
+      applyRestoredSession(data);
+      const r = data.restored || {};
+      showOsToast(
+        `Última sessão restaurada (+${r.customAppsAdded || 0} apps, +${r.bookmarksAdded || 0} favoritos, ${r.windowsCount || 0} janelas).`,
+      );
+      return data;
+    } catch (err) {
+      showOsToast(`Falha ao restaurar sessão: ${err.message}`, true);
+      return null;
+    }
+  }
+
+  function pickAndImportSessionFile() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,.adao.json,application/json';
+    input.addEventListener('change', async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const envelope = JSON.parse(text);
+        await importSessionEnvelope(envelope);
+      } catch (err) {
+        showOsToast(`Arquivo de sessão inválido: ${err.message}`, true);
+      }
+    });
+    input.click();
   }
 
   if (document.readyState === 'loading') {
@@ -970,5 +1222,14 @@
       const app = state.apps.find((a) => a.id === id);
       if (app) launchApp(app);
     },
+  };
+
+  OS.session = {
+    collectClientState: collectClientSessionState,
+    exportNow: exportSessionNow,
+    importLatest: importLatestSessionFromDisk,
+    importEnvelope: importSessionEnvelope,
+    importFromFile: pickAndImportSessionFile,
+    applyRestoredState: applyRestoredSession,
   };
 })();

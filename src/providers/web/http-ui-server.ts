@@ -14,6 +14,7 @@ import type { RemoteBrowserPort } from '../../ports/browser-port.js';
 import type { DeadDropStorePort } from '../../ports/deaddrop-port.js';
 import type { EmulatorSaveStatePort } from '../../ports/emulator-port.js';
 import type { PadHubServicePort } from '../../ports/pad-port.js';
+import type { SessionSnapshotPort } from '../../ports/session-snapshot-port.js';
 import type { TelemetryProviderPort } from '../../ports/telemetry-port.js';
 import type { WifiBridgePort } from '../../ports/wifi-bridge-port.js';
 import type { AppRegistryProvider } from '../apps/app-registry.js';
@@ -36,6 +37,7 @@ import {
   type FeatureRouteHandler,
   type HttpRouterContext,
 } from './routes/router-context.js';
+import { handleSessionRoutes } from './routes/session-routes.js';
 import { handleStorageRoutes } from './routes/storage-routes.js';
 import { handleWifiRoutes } from './routes/wifi-routes.js';
 
@@ -57,6 +59,7 @@ const FEATURE_ROUTERS: readonly FeatureRouteHandler[] = [
   handleWifiRoutes,
   handleChatRoutes,
   handleOsServicesRoutes,
+  handleSessionRoutes,
   handleLabsRoutes,
   handleArcadeRoutes,
   handleBrowserRoutes,
@@ -79,6 +82,7 @@ export class HttpUiServer {
   private readonly browserProvider?: RemoteBrowserPort;
   private readonly osStorageProvider?: OsStorageProvider;
   private readonly arcadeGamesService?: ArcadeGamesServicePort;
+  private readonly sessionSnapshotProvider?: SessionSnapshotPort;
   private readonly wifiBridge: WifiBridgePort;
   private readonly publicDir: string;
   private readonly host: string;
@@ -112,6 +116,7 @@ export class HttpUiServer {
     browserProvider?: RemoteBrowserPort;
     osStorageProvider?: OsStorageProvider;
     arcadeGamesService?: ArcadeGamesServicePort;
+    sessionSnapshotProvider?: SessionSnapshotPort;
     wifiBridge?: WifiBridgePort;
     publicDir: string;
     host?: string;
@@ -131,6 +136,7 @@ export class HttpUiServer {
     this.browserProvider = deps.browserProvider;
     this.osStorageProvider = deps.osStorageProvider;
     this.arcadeGamesService = deps.arcadeGamesService;
+    this.sessionSnapshotProvider = deps.sessionSnapshotProvider;
     this.wifiBridge = deps.wifiBridge ?? new WifiBridgeStore();
     this.publicDir = path.resolve(deps.publicDir);
     this.host = deps.host ?? '0.0.0.0';
@@ -156,6 +162,7 @@ export class HttpUiServer {
       browserProvider: this.browserProvider,
       osStorageProvider: this.osStorageProvider,
       arcadeGamesService: this.arcadeGamesService,
+      sessionSnapshotProvider: this.sessionSnapshotProvider,
       wifiBridge: this.wifiBridge,
       publicDir: this.publicDir,
       host: this.host,

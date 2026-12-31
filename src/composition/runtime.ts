@@ -16,6 +16,7 @@ import type {
   EmulatorSaveStatePort,
   PadHubServicePort,
   RemoteBrowserPort,
+  SessionSnapshotPort,
   TerminalOutputPort,
 } from '../ports/index.js';
 import { JimpAsciiConverter } from '../providers/ascii/jimp-ascii-converter.js';
@@ -34,6 +35,7 @@ import { DeadDropStore } from '../providers/deaddrop/dead-drop-store.js';
 import { LocalEmulatorSaveStateStore } from '../providers/emulators/save-state-store.js';
 import { GitHubSessionProvider } from '../providers/github/github-session-provider.js';
 import { RssFeedProvider } from '../providers/rss/rss-feed-provider.js';
+import { LocalSessionSnapshotProvider } from '../providers/session/session-snapshot-provider.js';
 import { TelemetryProvider } from '../providers/telemetry/telemetry-provider.js';
 import { OpenMeteoProvider } from '../providers/weather/open-meteo-provider.js';
 import { HttpUiServer } from '../providers/web/http-ui-server.js';
@@ -131,6 +133,8 @@ export async function createWebUiRuntime(options: {
   osStorageDir?: string;
   osStorageProvider?: OsStorageProvider;
   arcadeGamesService?: ArcadeGamesServicePort;
+  sessionSnapshotsDir?: string;
+  sessionSnapshotProvider?: SessionSnapshotPort;
   publicDir?: string;
 }): Promise<{
   readonly profile: WebOsProfile;
@@ -149,6 +153,7 @@ export async function createWebUiRuntime(options: {
   readonly browserProvider: RemoteBrowserPort;
   readonly osStorageProvider: OsStorageProvider;
   readonly arcadeGamesService: ArcadeGamesServicePort;
+  readonly sessionSnapshotProvider: SessionSnapshotPort;
 }> {
   const profile: WebOsProfile = options.profile === 'business' ? 'business' : 'personal';
   const crypto = new CifraChainCryptoProvider();
@@ -208,6 +213,17 @@ export async function createWebUiRuntime(options: {
     });
   const arcadeGamesService =
     options.arcadeGamesService ?? new ArcadeGamesService({ padHubService });
+  const sessionSnapshotProvider =
+    options.sessionSnapshotProvider ??
+    new LocalSessionSnapshotProvider({
+      snapshotsDir:
+        options.sessionSnapshotsDir ?? path.join(process.cwd(), '.netterm-chat', 'sessions'),
+      crypto,
+      localKeys,
+      appRegistry,
+      browserProvider,
+      profile,
+    });
 
   const server = new HttpUiServer({
     controller,
@@ -224,6 +240,7 @@ export async function createWebUiRuntime(options: {
     browserProvider,
     osStorageProvider,
     arcadeGamesService,
+    sessionSnapshotProvider,
     publicDir: resolvedPublicDir,
     host: options.uiHost ?? '0.0.0.0',
     port: options.uiPort ?? 3000,
@@ -246,5 +263,6 @@ export async function createWebUiRuntime(options: {
     browserProvider,
     osStorageProvider,
     arcadeGamesService,
+    sessionSnapshotProvider,
   };
 }
