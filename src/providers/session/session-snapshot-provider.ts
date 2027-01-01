@@ -24,6 +24,7 @@ import {
   type SessionSnapshotSummary,
 } from '../../domain/session-snapshot-types.js';
 import type { LocalIdentityKeys, WebOsProfile } from '../../domain/types.js';
+import type { AssistantServicePort } from '../../ports/assistant-port.js';
 import type { RemoteBrowserPort } from '../../ports/browser-port.js';
 import type { CryptoProviderPort } from '../../ports/index.js';
 import type {
@@ -43,6 +44,7 @@ export class LocalSessionSnapshotProvider implements SessionSnapshotPort {
   private readonly appRegistry: AppRegistryProvider;
   private readonly browserProvider: RemoteBrowserPort;
   private readonly profile: WebOsProfile;
+  private readonly assistantService?: AssistantServicePort;
 
   constructor(deps: {
     snapshotsDir: string;
@@ -51,6 +53,7 @@ export class LocalSessionSnapshotProvider implements SessionSnapshotPort {
     appRegistry: AppRegistryProvider;
     browserProvider: RemoteBrowserPort;
     profile: WebOsProfile;
+    assistantService?: AssistantServicePort;
   }) {
     this.snapshotsDir = path.resolve(deps.snapshotsDir);
     this.crypto = deps.crypto;
@@ -58,6 +61,7 @@ export class LocalSessionSnapshotProvider implements SessionSnapshotPort {
     this.appRegistry = deps.appRegistry;
     this.browserProvider = deps.browserProvider;
     this.profile = deps.profile;
+    this.assistantService = deps.assistantService;
   }
 
   private buildSummary(
@@ -97,6 +101,14 @@ export class LocalSessionSnapshotProvider implements SessionSnapshotPort {
       const browserBookmarks = await this.browserProvider.listBookmarks();
       const exportedAt = new Date().toISOString();
 
+      let assistantState = req.assistantState;
+      if (!assistantState && this.assistantService) {
+        assistantState = (await this.assistantService.exportPortableState()) as unknown as Record<
+          string,
+          unknown
+        >;
+      }
+
       const payload: SessionSnapshotPayload = {
         version: SESSION_SNAPSHOT_VERSION,
         exportedAt,
@@ -104,7 +116,7 @@ export class LocalSessionSnapshotProvider implements SessionSnapshotPort {
         clientState: req.clientState,
         customApps,
         browserBookmarks,
-        ...(req.assistantState ? { assistantState: req.assistantState } : {}),
+        ...(assistantState ? { assistantState } : {}),
       };
 
       const counts: SessionSnapshotCounts = {
@@ -305,6 +317,11 @@ export class LocalSessionSnapshotProvider implements SessionSnapshotPort {
         existingBmUrls.add(bm.url.toLowerCase());
         bookmarksAdded += 1;
       }
+    }
+
+    // 4. Restaurar estado portátil do Assistente Adão (fatos + estilo de personalidade), se presente
+    if (this.assistantService && payload.assistantState) {
+      await this.assistantService.importPortableState(payload.assistantState);
     }
 
     const summary = this.buildSummary(envelope, fileName, sizeBytes);

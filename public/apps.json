@@ -13,6 +13,19 @@
     "builtin": true
   },
   {
+    "id": "adao-assistant",
+    "name": "Adão // Assistente Pessoal",
+    "shortName": "Adão IA",
+    "icon": "✦",
+    "kind": "native",
+    "category": "IA Local",
+    "accent": "#54D930",
+    "description": "Assistente pessoal local-first (Ollama / llama.cpp), memória efêmera RAM ou persistente cifrada via CifraChain, skills REA, personalidade com rollback e confirmação obrigatória para ações sensíveis.",
+    "defaultWidth": 880,
+    "defaultHeight": 620,
+    "builtin": true
+  },
+  {
     "id": "ecosim",
     "name": "EcoSim // Terrários & Autômatos",
     "shortName": "EcoSim",

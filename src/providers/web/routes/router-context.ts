@@ -6,6 +6,7 @@
 import type http from 'node:http';
 import type { UiSessionController } from '../../../application/ui-session-controller.js';
 import type { ArcadeGamesServicePort } from '../../../ports/arcade-games-port.js';
+import type { AssistantServicePort } from '../../../ports/assistant-port.js';
 import type { BombermanServicePort } from '../../../ports/bomberman-port.js';
 import type { RemoteBrowserPort } from '../../../ports/browser-port.js';
 import type { DeadDropStorePort } from '../../../ports/deaddrop-port.js';
@@ -50,6 +51,7 @@ export interface HttpRouterContext {
   readonly arcadeGamesService?: ArcadeGamesServicePort;
   readonly sessionSnapshotProvider?: SessionSnapshotPort;
   readonly homelabProvider?: HomelabPort;
+  readonly assistantService?: AssistantServicePort;
   readonly wifiBridge: WifiBridgePort;
   readonly publicDir: string;
   readonly host: string;

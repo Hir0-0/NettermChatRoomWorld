@@ -9,12 +9,16 @@ import { UiSessionController } from '../application/ui-session-controller.js';
 import { BombermanService } from '../application/bomberman-service.js';
 import { PadHubService } from '../application/pad-hub-service.js';
 import { ArcadeGamesService } from '../application/arcade/arcade-games-service.js';
+import { AssistantService } from '../application/assistant-service.js';
+import type { AssistantConfig } from '../domain/assistant-types.js';
 import type { LocalIdentityKeys, WebOsProfile } from '../domain/types.js';
 import type {
   ArcadeGamesServicePort,
+  AssistantServicePort,
   BombermanServicePort,
   EmulatorSaveStatePort,
   HomelabPort,
+  LlmInferencePort,
   PadHubServicePort,
   RemoteBrowserPort,
   SessionSnapshotPort,
@@ -30,6 +34,12 @@ import {
 } from '../providers/storage/local-storage.js';
 import { OsStorageProvider } from '../providers/storage/os-storage-provider.js';
 import { AppRegistryProvider } from '../providers/apps/app-registry.js';
+import { BuiltinSkillRegistry } from '../providers/assistant/builtin-skills.js';
+import { JsonlAssistantAuditLogger } from '../providers/assistant/jsonl-audit-logger.js';
+import { LocalLlmProvider } from '../providers/assistant/local-llm-provider.js';
+import { LocalAssistantMemoryStore } from '../providers/assistant/local-memory-store.js';
+import { AssistantOsBridge } from '../providers/assistant/os-bridge.js';
+import { LocalPersonaStore } from '../providers/assistant/persona-store.js';
 import { CdpChromiumBrowserProvider } from '../providers/browser/cdp-chromium-provider.js';
 import { CifraChainSandboxProvider } from '../providers/crypto/cifrachain-sandbox.js';
 import { DeadDropStore } from '../providers/deaddrop/dead-drop-store.js';
@@ -139,6 +149,10 @@ export async function createWebUiRuntime(options: {
   sessionSnapshotProvider?: SessionSnapshotPort;
   homelabStorePath?: string;
   homelabProvider?: HomelabPort;
+  assistantDir?: string;
+  assistantConfig?: Partial<AssistantConfig>;
+  assistantLlm?: LlmInferencePort;
+  assistantService?: AssistantServicePort;
   publicDir?: string;
 }): Promise<{
   readonly profile: WebOsProfile;
@@ -159,6 +173,7 @@ export async function createWebUiRuntime(options: {
   readonly arcadeGamesService: ArcadeGamesServicePort;
   readonly sessionSnapshotProvider: SessionSnapshotPort;
   readonly homelabProvider: HomelabPort;
+  readonly assistantService: AssistantServicePort;
 }> {
   const profile: WebOsProfile = options.profile === 'business' ? 'business' : 'personal';
   const crypto = new CifraChainCryptoProvider();
@@ -218,6 +233,43 @@ export async function createWebUiRuntime(options: {
     });
   const arcadeGamesService =
     options.arcadeGamesService ?? new ArcadeGamesService({ padHubService });
+  const homelabProvider =
+    options.homelabProvider ??
+    new LocalHomelabProvider({
+      storePath:
+        options.homelabStorePath ?? path.join(process.cwd(), '.netterm-chat', 'homelab.json'),
+    });
+
+  const resolvedAssistantDir =
+    options.assistantDir ?? path.join(process.cwd(), '.netterm-chat', 'assistant');
+  const assistantOsBridge = new AssistantOsBridge({
+    controller,
+    historyStore: history,
+    appRegistry,
+    osStorageProvider,
+    telemetryProvider,
+    weatherProvider,
+    deadDropStore,
+    browserProvider,
+    homelabProvider,
+  });
+  const assistantService =
+    options.assistantService ??
+    new AssistantService({
+      initialConfig: options.assistantConfig,
+      llm: options.assistantLlm ?? new LocalLlmProvider(),
+      memory: new LocalAssistantMemoryStore({
+        assistantDir: resolvedAssistantDir,
+        crypto,
+        localKeys,
+      }),
+      persona: new LocalPersonaStore(resolvedAssistantDir),
+      stateReader: assistantOsBridge,
+      actionExecutor: assistantOsBridge,
+      skillRegistry: new BuiltinSkillRegistry(),
+      audit: new JsonlAssistantAuditLogger(resolvedAssistantDir),
+    });
+
   const sessionSnapshotProvider =
     options.sessionSnapshotProvider ??
     new LocalSessionSnapshotProvider({
@@ -228,12 +280,7 @@ export async function createWebUiRuntime(options: {
       appRegistry,
       browserProvider,
       profile,
-    });
-  const homelabProvider =
-    options.homelabProvider ??
-    new LocalHomelabProvider({
-      storePath:
-        options.homelabStorePath ?? path.join(process.cwd(), '.netterm-chat', 'homelab.json'),
+      assistantService,
     });
 
   const server = new HttpUiServer({
@@ -253,6 +300,7 @@ export async function createWebUiRuntime(options: {
     arcadeGamesService,
     sessionSnapshotProvider,
     homelabProvider,
+    assistantService,
     publicDir: resolvedPublicDir,
     host: options.uiHost ?? '0.0.0.0',
     port: options.uiPort ?? 3000,
@@ -277,5 +325,6 @@ export async function createWebUiRuntime(options: {
     arcadeGamesService,
     sessionSnapshotProvider,
     homelabProvider,
+    assistantService,
   };
 }

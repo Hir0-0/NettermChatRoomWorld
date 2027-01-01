@@ -9,6 +9,7 @@ import http from 'node:http';
 import path from 'node:path';
 import type { UiSessionController } from '../../application/ui-session-controller.js';
 import type { ArcadeGamesServicePort } from '../../ports/arcade-games-port.js';
+import type { AssistantServicePort } from '../../ports/assistant-port.js';
 import type { BombermanServicePort } from '../../ports/bomberman-port.js';
 import type { RemoteBrowserPort } from '../../ports/browser-port.js';
 import type { DeadDropStorePort } from '../../ports/deaddrop-port.js';
@@ -27,6 +28,7 @@ import type { RssFeedProvider } from '../rss/rss-feed-provider.js';
 import type { OsStorageProvider } from '../storage/os-storage-provider.js';
 import type { OpenMeteoProvider } from '../weather/open-meteo-provider.js';
 import { handleArcadeRoutes } from './routes/arcade-routes.js';
+import { handleAssistantRoutes } from './routes/assistant-routes.js';
 import { handleBrowserRoutes } from './routes/browser-routes.js';
 import { handleChatRoutes } from './routes/chat-routes.js';
 import { handleHomelabRoutes } from './routes/homelab-routes.js';
@@ -63,6 +65,7 @@ const FEATURE_ROUTERS: readonly FeatureRouteHandler[] = [
   handleOsServicesRoutes,
   handleSessionRoutes,
   handleHomelabRoutes,
+  handleAssistantRoutes,
   handleLabsRoutes,
   handleArcadeRoutes,
   handleBrowserRoutes,
@@ -87,6 +90,7 @@ export class HttpUiServer {
   private readonly arcadeGamesService?: ArcadeGamesServicePort;
   private readonly sessionSnapshotProvider?: SessionSnapshotPort;
   private readonly homelabProvider?: HomelabPort;
+  private readonly assistantService?: AssistantServicePort;
   private readonly wifiBridge: WifiBridgePort;
   private readonly publicDir: string;
   private readonly host: string;
@@ -122,6 +126,7 @@ export class HttpUiServer {
     arcadeGamesService?: ArcadeGamesServicePort;
     sessionSnapshotProvider?: SessionSnapshotPort;
     homelabProvider?: HomelabPort;
+    assistantService?: AssistantServicePort;
     wifiBridge?: WifiBridgePort;
     publicDir: string;
     host?: string;
@@ -143,6 +148,7 @@ export class HttpUiServer {
     this.arcadeGamesService = deps.arcadeGamesService;
     this.sessionSnapshotProvider = deps.sessionSnapshotProvider;
     this.homelabProvider = deps.homelabProvider;
+    this.assistantService = deps.assistantService;
     this.wifiBridge = deps.wifiBridge ?? new WifiBridgeStore();
     this.publicDir = path.resolve(deps.publicDir);
     this.host = deps.host ?? '0.0.0.0';
@@ -170,6 +176,7 @@ export class HttpUiServer {
       arcadeGamesService: this.arcadeGamesService,
       sessionSnapshotProvider: this.sessionSnapshotProvider,
       homelabProvider: this.homelabProvider,
+      assistantService: this.assistantService,
       wifiBridge: this.wifiBridge,
       publicDir: this.publicDir,
       host: this.host,

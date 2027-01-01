@@ -132,3 +132,17 @@ export type {
   SessionSnapshotPort,
 } from './session-snapshot-port.js';
 export type { HomelabCameraSnapshotOutput, HomelabPort } from './homelab-port.js';
+export type {
+  AssistantAuditPort,
+  AssistantChatOutput,
+  AssistantMemoryPort,
+  AssistantPersonaPort,
+  AssistantServicePort,
+  AssistantStatusOverview,
+  LlmChatMessage,
+  LlmInferencePort,
+  OsActionExecutionOutput,
+  OsActionExecutorPort,
+  OsStateReaderPort,
+  SkillRegistryPort,
+} from './assistant-port.js';

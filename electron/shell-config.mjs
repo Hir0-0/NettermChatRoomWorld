@@ -95,6 +95,7 @@ export function resolveDesktopRuntimePaths({
     browserBookmarksPath: path.join(stateDir, 'browser-bookmarks.json'),
     sessionSnapshotsDir: path.join(stateDir, 'sessions'),
     homelabStorePath: path.join(stateDir, 'homelab.json'),
+    assistantDir: path.join(stateDir, 'assistant'),
   };
 }
 
@@ -185,6 +186,7 @@ export async function bootEmbeddedRuntime({ createWebUiRuntime, launchOptions, p
       browserBookmarksPath: paths.browserBookmarksPath,
       sessionSnapshotsDir: paths.sessionSnapshotsDir,
       homelabStorePath: paths.homelabStorePath,
+      assistantDir: paths.assistantDir,
     });
     const address = await runtime.server.start();
     return { runtime, address };

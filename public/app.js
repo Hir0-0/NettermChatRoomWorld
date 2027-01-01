@@ -1488,6 +1488,11 @@
               window.CyberdeckOS?.bus?.emit('ecosim:remote', ev.event);
             }
             break;
+          case 'assistant_ui_command':
+            if (ev.command) {
+              window.CyberdeckOS?.bus?.emit('assistant:ui-command', ev.command);
+            }
+            break;
           case 'chat':
             appendChatMessage(ev);
             break;
