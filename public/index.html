@@ -1,21 +1,29 @@
 <!doctype html>
-<html lang="pt-BR" data-theme="dark" data-crt="on">
+<html lang="pt-BR" data-theme="dark" data-skin="blade-runner" data-crt="on">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Adão // Web OS · Comms &amp; CifraChain P2P</title>
   <!-- Compatível tecnicamente com clientes legados BBS/NetTerm na camada TCP -->
-  <meta name="description" content="Adão — Web OS pessoal multi-dispositivo com Comms P2P Pós-Quântico (CifraChain), janelas flutuantes, CyberBrowser, Explorer, Office, Arcade e arquitetura REA." />
+  <meta name="description" content="Adão — Web OS pessoal multi-dispositivo com estética retrofuturista, engine de temas, Comms P2P Pós-Quântico (CifraChain), CyberBrowser, Explorer, Office, Arcade, HomeLab e Assistente Local-First." />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Science+Gothic:opsz,wdth,wght,YOPQ@8..144,25..151,100..900,25..135&family=JetBrains+Mono:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=Science+Gothic:opsz,wdth,wght,YOPQ@8..144,25..151,100..900,25..135&family=JetBrains+Mono:wght@400;500;600;700&display=swap" />
   <script>
     (function () {
       try {
-        var t = localStorage.getItem('lv-theme');
-        if (t === 'light' || t === 'dark') {
-          document.documentElement.setAttribute('data-theme', t);
+        var validSkins = { 'blade-runner': 'dark', 'night-city': 'dark', 'tales-loop': 'light', 'hiro-crt': 'dark', 'obsidian-minimal': 'dark' };
+        var skin = localStorage.getItem('adao_skin_v1');
+        if (skin && validSkins[skin]) {
+          document.documentElement.setAttribute('data-skin', skin);
+          document.documentElement.setAttribute('data-theme', validSkins[skin]);
+        } else {
+          var legacy = localStorage.getItem('lv-theme');
+          if (legacy === 'light') {
+            document.documentElement.setAttribute('data-skin', 'tales-loop');
+            document.documentElement.setAttribute('data-theme', 'light');
+          }
         }
         var crt = localStorage.getItem('cyberdeck_crt_mode');
         if (crt === 'off' || crt === 'on') {
@@ -35,6 +43,7 @@
   <link rel="stylesheet" href="/os/explorer.css" />
   <link rel="stylesheet" href="/os/office.css" />
   <link rel="stylesheet" href="/os/utilities.css" />
+  <link rel="stylesheet" href="/os/themes.css" />
 </head>
 <body>
   <div class="os-desktop" id="cyberdeck-desktop">
@@ -316,8 +325,8 @@
     <footer class="os-taskbar" id="cyberdeck-taskbar" aria-label="Barra de tarefas do Adão OS">
       <div class="os-taskbar__left">
         <button type="button" class="tb-launcher-btn" id="tb-btn-launcher" title="Abrir Launcher / Paleta do Adão (Ctrl+K)">
+          <span>✦</span>
           <span>ADÃO</span>
-          <span>OS</span>
         </button>
         <div class="tb-windows" id="tb-windows"></div>
       </div>
@@ -335,7 +344,7 @@
         <button type="button" class="tb-pill tb-pill--hide-sm" id="tb-btn-install" title="Instalar nova URL no desktop">+ App</button>
         <button type="button" class="tb-pill" id="tb-btn-palette" title="Paleta de comandos rápida (Ctrl+K)">Ctrl+K</button>
         <button type="button" class="tb-pill is-active tb-pill--hide-sm" id="tb-btn-crt" title="Alternar efeito CRT / Scanlines">[CRT ON]</button>
-        <button type="button" class="tb-pill tb-pill--hide-sm" id="tb-btn-theme" title="Alternar tema Dark / Creme">[DARK]</button>
+        <button type="button" class="tb-pill tb-pill--hide-sm" id="tb-btn-theme" title="Abrir seletor de temas do Adão OS">◐ BLADE</button>
         <div class="tb-clock" title="Relógio local do Adão">
           <span id="tb-clock-time">00:00:00</span>
           <small id="tb-clock-date">--/--</small>
@@ -772,10 +781,37 @@
     </div>
   </div>
 
+  <!-- =========================================================
+       MODAL OS 3: SELETOR DE TEMAS RETROFUTURISTA (ENGINE DE TEMAS)
+       ========================================================= -->
+  <div class="modal" id="modal-theme-picker" role="dialog" aria-modal="true" aria-labelledby="modal-theme-title">
+    <div class="modal__box modal__box--wide">
+      <div class="modal__head">
+        <div>
+          <span class="hiro-kicker prompt mono">adão // engine de temas &amp; atmosfera</span>
+          <h2 id="modal-theme-title">Aparência &amp; Temas do Adão OS</h2>
+        </div>
+        <button type="button" class="modal__close" data-close-modal aria-label="Fechar">×</button>
+      </div>
+      <p class="mono" style="margin:0;font-size:12px;color:var(--fg-soft);">
+        Alterne a identidade visual em tempo real sem reiniciar janelas nem alterar a lógica dos apps.
+      </p>
+      <div class="theme-picker-grid" id="theme-picker-grid"></div>
+      <div class="theme-picker-footer mono">
+        <span id="theme-modal-crt-status" style="font-size:12px;">Scanlines CRT: LIGADO</span>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn--sm" id="theme-modal-toggle-crt">▦ Alternar Scanlines CRT</button>
+          <button type="button" class="btn btn--sm btn--primary" data-close-modal>Concluir</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast de feedback rápido -->
   <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
 
   <script src="/os/event-bus.js" defer></script>
+  <script src="/os/theme-engine.js" defer></script>
   <script src="/os/window-manager.js" defer></script>
   <script src="/app.js" defer></script>
   <script src="/os/desktop.js" defer></script>

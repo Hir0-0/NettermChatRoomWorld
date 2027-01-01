@@ -63,9 +63,17 @@ function sanitizeClientState(raw: unknown): SessionClientWorkspaceState {
     : undefined;
 
   const theme = obj.theme === 'light' || obj.theme === 'dark' ? obj.theme : undefined;
+  const skin =
+    obj.skin === 'blade-runner' ||
+    obj.skin === 'night-city' ||
+    obj.skin === 'tales-loop' ||
+    obj.skin === 'hiro-crt' ||
+    obj.skin === 'obsidian-minimal'
+      ? obj.skin
+      : undefined;
   const crt = obj.crt === 'on' || obj.crt === 'off' ? obj.crt : undefined;
 
-  return { windows, zineDrafts, theme, crt };
+  return { windows, zineDrafts, theme, ...(skin ? { skin } : {}), crt };
 }
 
 export function parseExportSessionRequest(

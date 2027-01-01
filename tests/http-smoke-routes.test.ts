@@ -37,6 +37,8 @@ describe('Etapa 3 — Teste de Fumaça HTTP nos Roteadores Modulares do HttpUiSe
     // Rotas GET principais cobrindo cada roteador em src/providers/web/routes/* + estáticos
     const getChecks: ReadonlyArray<{ route: string; expectedStatus: number; expectJsonOk?: boolean }> = [
       { route: '/', expectedStatus: 200 },
+      { route: '/os/themes.css', expectedStatus: 200 },
+      { route: '/os/theme-engine.js', expectedStatus: 200 },
       { route: '/pad', expectedStatus: 200 },
       { route: '/emulator-frame', expectedStatus: 200 },
       { route: '/api/state', expectedStatus: 200, expectJsonOk: true },

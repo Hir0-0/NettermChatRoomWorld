@@ -258,10 +258,10 @@
       },
       {
         icon: '◐',
-        label: 'Tema',
-        cat: 'DARK/CREME',
+        label: 'Temas OS',
+        cat: 'VISUAL',
         accent: '#05AFF2',
-        onClick: () => $('btn-theme-toggle')?.click(),
+        onClick: () => OS.themes?.openModal?.(),
       },
       {
         icon: '▦',
@@ -716,13 +716,24 @@
         },
       },
       {
-        id: 'os-toggle-theme',
+        id: 'os-theme-picker',
         icon: '◐',
-        title: 'OS: Alternar Tema CRT Dark / Creme Light',
-        subtitle: 'Tema visual do Adão OS',
-        keywords: 'tema dark light escuro claro creme cores',
-        run: () => $('btn-theme-toggle')?.click(),
+        title: 'OS: Abrir Seletor de Temas (Blade Runner / 2077 / Loop / CRT / Minimal)',
+        subtitle: 'Troca visual em tempo real sem reiniciar nenhum app',
+        keywords: 'tema temas visual skin blade runner cyberpunk 2077 tales loop hiro crt obsidian minimal aparencia',
+        run: () => OS.themes?.openModal?.(),
       },
+      ...(OS.themes?.list?.() || []).map((t) => ({
+        id: `os-theme-${t.id}`,
+        icon: '◈',
+        title: `Tema: ${t.name}`,
+        subtitle: `${t.tag} · ${t.description}`,
+        keywords: `tema skin ${t.name} ${t.id} ${t.shortLabel} ${t.polarity}`.toLowerCase(),
+        run: () => {
+          OS.themes?.apply?.(t.id);
+          showOsToast(`Tema aplicado: ${t.name}`);
+        },
+      })),
       {
         id: 'os-cascade',
         icon: '❐',
@@ -877,8 +888,11 @@
       applyCrtSetting(!isOn);
     });
     $('tb-btn-theme')?.addEventListener('click', () => {
-      $('btn-theme-toggle')?.click();
-      syncTaskbarThemeBtn();
+      if (OS.themes?.openModal) {
+        OS.themes.openModal();
+      } else {
+        $('btn-theme-toggle')?.click();
+      }
     });
     $('tb-btn-comms-status')?.addEventListener('click', () => {
       OS.wm?.openOrFocus('comms');
@@ -923,13 +937,19 @@
       btn.addEventListener('click', () => switchMobileTab(btn.dataset.mobTab));
     });
 
-    // Keep taskbar theme button label in sync with Comms header toggle
+    // Keep taskbar theme button label in sync with Theme Engine
     function syncTaskbarThemeBtn() {
-      const cur = document.documentElement.getAttribute('data-theme') || 'dark';
       const tbTheme = $('tb-btn-theme');
-      if (tbTheme) tbTheme.textContent = cur === 'dark' ? '[DARK]' : '[CREME]';
+      if (!tbTheme) return;
+      const activeTheme = OS.themes?.getCurrent?.();
+      if (activeTheme) {
+        tbTheme.textContent = `◐ ${activeTheme.shortLabel}`;
+      } else {
+        const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        tbTheme.textContent = cur === 'dark' ? '[DARK]' : '[CREME]';
+      }
     }
-    $('btn-theme-toggle')?.addEventListener('click', () => setTimeout(syncTaskbarThemeBtn, 0));
+    OS.bus?.on('theme:changed', syncTaskbarThemeBtn);
     syncTaskbarThemeBtn();
 
     // Install App modal bindings
@@ -1036,12 +1056,14 @@
     } catch {}
 
     const themeAttr = document.documentElement.getAttribute('data-theme');
+    const skinAttr = OS.themes?.getCurrentId?.() || document.documentElement.getAttribute('data-skin');
     const crtAttr = document.documentElement.getAttribute('data-crt');
 
     return {
       windows,
       zineDrafts,
       theme: themeAttr === 'light' ? 'light' : 'dark',
+      ...(skinAttr ? { skin: skinAttr } : {}),
       crt: crtAttr === 'off' ? 'off' : 'on',
     };
   }
@@ -1113,12 +1135,13 @@
       applyCrtSetting(cs.crt === 'on');
     }
 
-    if (cs.theme === 'dark' || cs.theme === 'light') {
-      const curTheme = document.documentElement.getAttribute('data-theme') || 'dark';
-      if (curTheme !== cs.theme) {
-        const toggleBtn = $('btn-theme-toggle');
-        if (toggleBtn) toggleBtn.click();
-        else document.documentElement.setAttribute('data-theme', cs.theme);
+    if (typeof cs.skin === 'string' && OS.themes?.apply) {
+      OS.themes.apply(cs.skin);
+    } else if (cs.theme === 'dark' || cs.theme === 'light') {
+      if (OS.themes?.apply) {
+        OS.themes.apply(cs.theme);
+      } else {
+        document.documentElement.setAttribute('data-theme', cs.theme);
       }
     }
 
@@ -1218,6 +1241,7 @@
     openInstallModal,
     openWifiModal,
     openWifiFilesPanel: showMobileFilesPanel,
+    setCrt: applyCrtSetting,
     launchAppById(id) {
       const app = state.apps.find((a) => a.id === id);
       if (app) launchApp(app);

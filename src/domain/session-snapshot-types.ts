@@ -35,6 +35,7 @@ export interface SessionClientWorkspaceState {
   readonly windows: readonly SessionWindowSnapshot[];
   readonly zineDrafts?: readonly SessionZineDraft[];
   readonly theme?: 'dark' | 'light';
+  readonly skin?: 'blade-runner' | 'night-city' | 'tales-loop' | 'hiro-crt' | 'obsidian-minimal';
   readonly crt?: 'on' | 'off';
 }
 

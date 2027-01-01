@@ -1,0 +1,652 @@
+/* ============================================================================
+   ADÃO WEB OS — Rebranding Visual Retrofuturista + Engine de Temas (UX Nível Apple)
+   Inspirado em: Blade Runner 2049 · Cyberpunk 2077 · Tales from the Loop · macOS
+   Camada pura de design/tokens — zero alteração na lógica funcional dos apps.
+   ============================================================================ */
+
+/* ============================================================================
+   1. TOKENS DE TEMAS (5 IDENTIDADES TROCÁVEIS EM RUNTIME VIA data-skin)
+   ============================================================================ */
+
+/* 1.1 BLADE RUNNER 2049 (Padrão Adão OS — Neo-Noir Âmbar & Ciano de Chuva) */
+:root,
+[data-skin="blade-runner"] {
+  --bg: #07090d;
+  --bg-soft: #0c1017;
+  --panel: rgba(13, 17, 25, 0.88);
+  --panel-solid: #0f141e;
+  --panel-2: rgba(19, 25, 36, 0.92);
+  --input-bg: rgba(7, 10, 16, 0.9);
+  --fg: #f5b942;
+  --fg-body: #e6ecf5;
+  --fg-soft: #96a4ba;
+  --accent: #38d9f5;
+  --accent-2: #f59e0b;
+  --accent-ink: #07090d;
+  --warn: #f59e0b;
+  --danger: #f43f5e;
+  --border: rgba(245, 185, 66, 0.22);
+  --border-strong: rgba(56, 217, 245, 0.38);
+  --pqc-bg: rgba(56, 217, 245, 0.12);
+  --pqc-border: rgba(56, 217, 245, 0.45);
+  --ok-bg: rgba(52, 211, 153, 0.14);
+  --ok-border: rgba(52, 211, 153, 0.48);
+  --warn-bg: rgba(245, 158, 11, 0.15);
+  --warn-border: rgba(245, 158, 11, 0.5);
+  --danger-bg: rgba(244, 63, 94, 0.16);
+  --danger-border: rgba(244, 63, 94, 0.52);
+  --bubble-self-bg: rgba(56, 217, 245, 0.12);
+  --bubble-self-border: rgba(56, 217, 245, 0.42);
+  --bubble-peer-bg: rgba(20, 26, 38, 0.9);
+  --bubble-peer-border: rgba(245, 185, 66, 0.22);
+  --sticker-bg: #080b11;
+  --sticker-frame: rgba(245, 185, 66, 0.32);
+  --sticker-self-frame: rgba(56, 217, 245, 0.52);
+
+  --win-radius: 12px;
+  --ctrl-radius: 8px;
+  --icon-radius: 12px;
+  --glass-blur: 18px;
+  --win-shadow: 0 22px 60px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+  --win-shadow-focus: 0 28px 72px rgba(0, 0, 0, 0.72), 0 0 24px rgba(56, 217, 245, 0.16), 0 1px 0 rgba(255, 255, 255, 0.1) inset;
+  --shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+  --shadow-accent: 0 8px 24px rgba(56, 217, 245, 0.28);
+  --wallpaper-glow:
+    radial-gradient(ellipse 75% 45% at 78% 85%, rgba(245, 158, 11, 0.16), transparent 65%),
+    radial-gradient(ellipse 65% 45% at 18% 18%, rgba(56, 217, 245, 0.14), transparent 62%),
+    linear-gradient(180deg, #06080d 0%, #0a0f18 55%, #12100d 100%);
+  --grid-line: rgba(56, 217, 245, 0.05);
+  --scanline-color: rgba(245, 185, 66, 0.022);
+  --display: "Space Grotesk", "Science Gothic", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --ui-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+
+/* 1.2 CYBERPUNK 2077 (Night City — Coral Néon, Amarelo Tático & Ciano Neural) */
+[data-skin="night-city"] {
+  --bg: #08070d;
+  --bg-soft: #100e1a;
+  --panel: rgba(16, 13, 27, 0.9);
+  --panel-solid: #110e1d;
+  --panel-2: rgba(24, 19, 39, 0.94);
+  --input-bg: rgba(9, 7, 16, 0.92);
+  --fg: #fcee0a;
+  --fg-body: #f1f3fa;
+  --fg-soft: #a4a2c4;
+  --accent: #00f0ff;
+  --accent-2: #ff2e55;
+  --accent-ink: #08070d;
+  --warn: #fcee0a;
+  --danger: #ff2e55;
+  --border: rgba(255, 46, 85, 0.28);
+  --border-strong: rgba(0, 240, 255, 0.48);
+  --pqc-bg: rgba(0, 240, 255, 0.13);
+  --pqc-border: rgba(0, 240, 255, 0.52);
+  --ok-bg: rgba(0, 240, 255, 0.14);
+  --ok-border: rgba(0, 240, 255, 0.52);
+  --warn-bg: rgba(252, 238, 10, 0.14);
+  --warn-border: rgba(252, 238, 10, 0.55);
+  --danger-bg: rgba(255, 46, 85, 0.18);
+  --danger-border: rgba(255, 46, 85, 0.6);
+  --bubble-self-bg: rgba(0, 240, 255, 0.11);
+  --bubble-self-border: rgba(0, 240, 255, 0.46);
+  --bubble-peer-bg: rgba(24, 19, 39, 0.92);
+  --bubble-peer-border: rgba(255, 46, 85, 0.34);
+  --sticker-bg: #08060e;
+  --sticker-frame: rgba(255, 46, 85, 0.42);
+  --sticker-self-frame: rgba(0, 240, 255, 0.58);
+
+  --win-radius: 6px;
+  --ctrl-radius: 5px;
+  --icon-radius: 8px;
+  --glass-blur: 16px;
+  --win-shadow: 0 20px 56px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 46, 85, 0.2);
+  --win-shadow-focus: 0 24px 64px rgba(0, 0, 0, 0.78), 0 0 26px rgba(255, 46, 85, 0.24), 0 0 12px rgba(0, 240, 255, 0.18);
+  --shadow: 0 8px 26px rgba(255, 46, 85, 0.16);
+  --shadow-accent: 0 6px 22px rgba(0, 240, 255, 0.3);
+  --wallpaper-glow:
+    radial-gradient(ellipse 68% 48% at 85% 15%, rgba(255, 46, 85, 0.2), transparent 62%),
+    radial-gradient(ellipse 65% 45% at 12% 85%, rgba(0, 240, 255, 0.15), transparent 60%),
+    radial-gradient(ellipse 40% 30% at 50% 95%, rgba(252, 238, 10, 0.08), transparent 60%),
+    linear-gradient(180deg, #07060c 0%, #0f0b1a 100%);
+  --grid-line: rgba(255, 46, 85, 0.065);
+  --scanline-color: rgba(0, 240, 255, 0.028);
+  --display: "Space Grotesk", "Science Gothic", system-ui, sans-serif;
+  --ui-sans: "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+/* 1.3 TALES FROM THE LOOP (Modo Claro Editorial Escandinavo — Analógico Quente) */
+[data-skin="tales-loop"] {
+  --bg: #ede7da;
+  --bg-soft: #e4dccb;
+  --panel: rgba(249, 245, 236, 0.9);
+  --panel-solid: #f9f5ec;
+  --panel-2: rgba(238, 231, 217, 0.95);
+  --input-bg: #ffffff;
+  --fg: #1b242c;
+  --fg-body: #1f2933;
+  --fg-soft: #566370;
+  --accent: #1d7a8a;
+  --accent-2: #d95d24;
+  --accent-ink: #ffffff;
+  --warn: #b45309;
+  --danger: #cc3a2b;
+  --border: rgba(27, 36, 44, 0.14);
+  --border-strong: rgba(27, 36, 44, 0.28);
+  --pqc-bg: rgba(29, 122, 138, 0.11);
+  --pqc-border: rgba(29, 122, 138, 0.45);
+  --ok-bg: rgba(34, 139, 84, 0.13);
+  --ok-border: rgba(34, 139, 84, 0.45);
+  --warn-bg: rgba(217, 93, 36, 0.13);
+  --warn-border: rgba(217, 93, 36, 0.48);
+  --danger-bg: rgba(204, 58, 43, 0.12);
+  --danger-border: rgba(204, 58, 43, 0.48);
+  --bubble-self-bg: rgba(29, 122, 138, 0.1);
+  --bubble-self-border: rgba(29, 122, 138, 0.4);
+  --bubble-peer-bg: #ffffff;
+  --bubble-peer-border: rgba(27, 36, 44, 0.16);
+  --sticker-bg: #12171c;
+  --sticker-frame: rgba(27, 36, 44, 0.22);
+  --sticker-self-frame: rgba(29, 122, 138, 0.52);
+
+  --win-radius: 12px;
+  --ctrl-radius: 8px;
+  --icon-radius: 12px;
+  --glass-blur: 18px;
+  --win-shadow: 0 18px 46px rgba(27, 36, 44, 0.14), 0 1px 0 rgba(255, 255, 255, 0.85) inset;
+  --win-shadow-focus: 0 24px 58px rgba(27, 36, 44, 0.2), 0 0 0 1px rgba(217, 93, 36, 0.25), 0 1px 0 rgba(255, 255, 255, 0.92) inset;
+  --shadow: 0 8px 22px rgba(27, 36, 44, 0.11);
+  --shadow-accent: 0 8px 20px rgba(29, 122, 138, 0.22);
+  --wallpaper-glow:
+    radial-gradient(ellipse 68% 45% at 80% 82%, rgba(217, 93, 36, 0.13), transparent 65%),
+    radial-gradient(ellipse 60% 45% at 15% 15%, rgba(29, 122, 138, 0.12), transparent 62%),
+    linear-gradient(180deg, #f2ede2 0%, #e7dfd0 100%);
+  --grid-line: rgba(27, 36, 44, 0.055);
+  --scanline-color: rgba(27, 36, 44, 0.015);
+  --display: "Space Grotesk", "Science Gothic", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --ui-sans: "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+/* 1.4 ヒロ // CRT CLÁSSICO (Fidelidade 100% à paleta original do portfólio) */
+[data-skin="hiro-crt"] {
+  --bg: #0a0d0a;
+  --bg-soft: #11150f;
+  --panel: #11150f;
+  --panel-solid: #11150f;
+  --panel-2: #161c14;
+  --input-bg: #070a07;
+  --fg: #54D930;
+  --fg-body: #d8f2d0;
+  --fg-soft: #8fce7f;
+  --accent: #05AFF2;
+  --accent-2: #54D930;
+  --accent-ink: #0a0d0a;
+  --warn: #F2A03D;
+  --danger: #F25430;
+  --border: rgba(84, 217, 48, 0.28);
+  --border-strong: rgba(84, 217, 48, 0.52);
+
+  --win-radius: 2px;
+  --ctrl-radius: 2px;
+  --icon-radius: 2px;
+  --glass-blur: 0px;
+  --win-shadow: 6px 6px 0 rgba(0, 0, 0, 0.44);
+  --win-shadow-focus: 6px 6px 0 var(--win-accent, var(--accent));
+  --shadow: 4px 4px 0 rgba(84, 217, 48, 0.2);
+  --shadow-accent: 4px 4px 0 #05AFF2;
+  --wallpaper-glow: none;
+  --grid-line: rgba(84, 217, 48, 0.055);
+  --scanline-color: rgba(84, 217, 48, 0.025);
+  --display: "Science Gothic", system-ui, -apple-system, sans-serif;
+  --ui-sans: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+
+/* 1.5 OBSIDIAN MINIMAL (Calma e clareza silenciosa estilo Apple Pro Display) */
+[data-skin="obsidian-minimal"] {
+  --bg: #0c0d10;
+  --bg-soft: #13151a;
+  --panel: rgba(22, 24, 30, 0.86);
+  --panel-solid: #16181e;
+  --panel-2: rgba(30, 33, 41, 0.9);
+  --input-bg: rgba(11, 12, 16, 0.9);
+  --fg: #f3f5f9;
+  --fg-body: #dce1ea;
+  --fg-soft: #8e96a6;
+  --accent: #3b82f6;
+  --accent-2: #60a5fa;
+  --accent-ink: #ffffff;
+  --warn: #f59e0b;
+  --danger: #ef4444;
+  --border: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --pqc-bg: rgba(59, 130, 246, 0.14);
+  --pqc-border: rgba(59, 130, 246, 0.48);
+  --ok-bg: rgba(34, 197, 94, 0.14);
+  --ok-border: rgba(34, 197, 94, 0.46);
+  --warn-bg: rgba(245, 158, 11, 0.14);
+  --warn-border: rgba(245, 158, 11, 0.48);
+  --danger-bg: rgba(239, 68, 68, 0.14);
+  --danger-border: rgba(239, 68, 68, 0.48);
+  --bubble-self-bg: rgba(59, 130, 246, 0.16);
+  --bubble-self-border: rgba(59, 130, 246, 0.42);
+  --bubble-peer-bg: rgba(30, 33, 41, 0.92);
+  --bubble-peer-border: rgba(255, 255, 255, 0.12);
+  --sticker-bg: #0a0b0e;
+  --sticker-frame: rgba(255, 255, 255, 0.16);
+  --sticker-self-frame: rgba(59, 130, 246, 0.48);
+
+  --win-radius: 14px;
+  --ctrl-radius: 9px;
+  --icon-radius: 14px;
+  --glass-blur: 22px;
+  --win-shadow: 0 24px 64px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.06) inset;
+  --win-shadow-focus: 0 30px 76px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.14) inset;
+  --shadow: 0 12px 30px rgba(0, 0, 0, 0.36);
+  --shadow-accent: 0 8px 24px rgba(59, 130, 246, 0.28);
+  --wallpaper-glow:
+    radial-gradient(ellipse 65% 50% at 50% 0%, rgba(59, 130, 246, 0.12), transparent 65%),
+    linear-gradient(180deg, #0b0c0f 0%, #111319 100%);
+  --grid-line: rgba(255, 255, 255, 0.028);
+  --scanline-color: transparent;
+  --display: "Space Grotesk", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --ui-sans: "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+/* ============================================================================
+   2. ATMOSFERA DO DESKTOP, PAPEL DE PAREDE & TIPOGRAFIA REFINADA
+   ============================================================================ */
+
+html,
+body {
+  font-family: var(--ui-sans, var(--mono));
+  transition: background-color 0.28s cubic-bezier(0.22, 1, 0.36, 1), color 0.25s ease;
+}
+
+[data-theme="dark"] body {
+  background-image: repeating-linear-gradient(
+    0deg,
+    var(--scanline-color, rgba(84, 217, 48, 0.025)) 0,
+    var(--scanline-color, rgba(84, 217, 48, 0.025)) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+}
+
+.os-wallpaper {
+  background: var(--wallpaper-glow, none);
+  transition: background 0.35s ease;
+}
+
+.os-wallpaper::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, var(--grid-line, rgba(84, 217, 48, 0.055)) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line, rgba(84, 217, 48, 0.055)) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.os-wallpaper__watermark {
+  right: 32px;
+  bottom: 26px;
+  opacity: 0.32;
+  transition: opacity 0.25s ease;
+}
+
+.os-wallpaper__watermark strong {
+  font: 700 34px/1 var(--display);
+  letter-spacing: 0.08em;
+}
+
+.os-wallpaper__watermark span {
+  display: block;
+  margin-bottom: 4px;
+  font: 600 10px var(--mono);
+  letter-spacing: 0.24em;
+}
+
+/* ============================================================================
+   3. ÍCONES DO DESKTOP (PRECISÃO TÁTIL + GLASSMORPHISM)
+   ============================================================================ */
+
+.desktop-icon {
+  border-radius: var(--icon-radius, 12px);
+  background: var(--panel);
+  backdrop-filter: blur(var(--glass-blur, 14px));
+  -webkit-backdrop-filter: blur(var(--glass-blur, 14px));
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  transition:
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.desktop-icon:hover {
+  border-color: var(--icon-accent, var(--accent));
+  transform: translateY(-3px);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--icon-accent, var(--accent));
+}
+
+[data-skin="hiro-crt"] .desktop-icon:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 4px 4px 0 var(--icon-accent, var(--accent));
+}
+
+.desktop-icon__glyph {
+  border-radius: calc(var(--ctrl-radius, 8px) - 1px);
+  width: 36px;
+  height: 32px;
+  transition: transform 0.18s ease, box-shadow 0.2s ease;
+}
+
+.desktop-icon:hover .desktop-icon__glyph {
+  transform: scale(1.06);
+}
+
+/* ============================================================================
+   4. JANELAS FLUTUANTES (UX NÍVEL APPLE + RETROFUTURISMO)
+   ============================================================================ */
+
+.os-win {
+  grid-template-rows: 38px 1fr;
+  border-radius: var(--win-radius, 12px);
+  background: var(--panel);
+  backdrop-filter: blur(var(--glass-blur, 18px)) saturate(135%);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 18px)) saturate(135%);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--win-shadow);
+  transition: box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+.os-win--iframe {
+  grid-template-rows: 38px 36px 1fr;
+}
+
+.os-win.is-focused {
+  border-color: var(--win-accent, var(--accent));
+  box-shadow: var(--win-shadow-focus);
+}
+
+.os-win.is-maximized {
+  border-radius: 0;
+}
+
+.os-win__titlebar {
+  padding: 0 10px 0 12px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.os-win.is-focused .os-win__titlebar {
+  border-bottom-color: var(--border-strong);
+}
+
+.os-win__icon {
+  border-radius: 6px;
+}
+
+.os-win__tag {
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+}
+
+.os-win__ctrl {
+  border-radius: 6px;
+  width: 26px;
+  height: 24px;
+  border-color: var(--border);
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
+}
+
+.os-win__ctrl:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: scale(1.04);
+}
+
+.os-win__ctrl--close:hover {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* ============================================================================
+   5. BARRA DE TAREFAS / DOCK + PALETA SPOTLIGHT + MODAIS
+   ============================================================================ */
+
+.os-taskbar {
+  height: 48px;
+  padding: 0 14px;
+  background: var(--panel);
+  backdrop-filter: blur(var(--glass-blur, 20px)) saturate(145%);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 20px)) saturate(145%);
+  border-top: 1px solid var(--border-strong);
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.25);
+}
+
+.os-wallpaper,
+.os-windows-layer {
+  inset: 0 0 48px 0;
+}
+
+.tb-launcher-btn {
+  border-radius: var(--ctrl-radius, 8px);
+  padding: 6px 12px;
+  border-width: 1px;
+  box-shadow: var(--shadow-accent);
+  transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.15s ease;
+}
+
+.tb-launcher-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+  box-shadow: var(--shadow-accent);
+}
+
+.tb-win-btn,
+.tb-pill,
+.btn,
+.os-mini-btn,
+.status-chip,
+.profile-chip,
+.theme-toggle,
+.side-btn {
+  border-radius: var(--ctrl-radius, 8px);
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.14s ease,
+    box-shadow 0.18s ease;
+}
+
+.tb-pill:hover,
+.tb-win-btn:hover {
+  border-color: var(--accent);
+}
+
+.modal__box,
+.palette-box,
+.toast {
+  border-radius: var(--win-radius, 12px);
+  background: var(--panel-solid, var(--panel));
+  backdrop-filter: blur(var(--glass-blur, 20px));
+  -webkit-backdrop-filter: blur(var(--glass-blur, 20px));
+  box-shadow: var(--win-shadow-focus);
+}
+
+.palette-box {
+  border: 1px solid var(--border-strong);
+}
+
+.palette-item {
+  border-radius: var(--ctrl-radius, 8px);
+}
+
+.os-win input[type="text"],
+.os-win input[type="number"],
+.os-win input[type="password"],
+.os-win input[type="url"],
+.os-win select,
+.os-win textarea,
+.modal__box input[type="text"],
+.modal__box input[type="number"],
+.modal__box input[type="password"],
+.modal__box input[type="url"],
+.modal__box select,
+.modal__box textarea {
+  border-radius: calc(var(--ctrl-radius, 8px) - 2px);
+  background: var(--input-bg);
+  color: var(--fg-body);
+  border: 1px solid var(--border-strong);
+  padding: 7px 10px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  outline: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.os-win input:focus,
+.os-win select:focus,
+.os-win textarea:focus,
+.modal__box input:focus,
+.modal__box select:focus,
+.modal__box textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--pqc-bg);
+}
+
+.os-win input::placeholder,
+.os-win textarea::placeholder,
+.modal__box input::placeholder,
+.modal__box textarea::placeholder {
+  color: var(--fg-soft);
+  opacity: 0.72;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+}
+
+/* ============================================================================
+   6. MODAL SELETOR DE TEMAS (ENGINE DE TEMAS ADÃO OS)
+   ============================================================================ */
+
+.theme-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.theme-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  text-align: left;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel-2);
+  color: var(--fg-body);
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.18s ease;
+}
+
+.theme-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  box-shadow: var(--shadow);
+}
+
+.theme-card.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent), var(--shadow);
+}
+
+.theme-card__swatches {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.theme-card__swatch {
+  width: 22px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.theme-card__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.theme-card__head strong {
+  font: 700 13px var(--display);
+  color: var(--fg);
+}
+
+.theme-card__badge {
+  font: 600 9.5px var(--mono);
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  color: var(--fg-soft);
+  text-transform: uppercase;
+}
+
+.theme-card__desc {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--fg-soft);
+  margin: 0;
+}
+
+.theme-picker-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+/* ============================================================================
+   7. SHELL MOBILE DEDICADO (<= 768px) — LEGIBILIDADE E ÁREA SEGURA
+   ============================================================================ */
+
+@media (max-width: 768px) {
+  .os-mobile-nav {
+    background: var(--panel);
+    backdrop-filter: blur(var(--glass-blur, 18px));
+    -webkit-backdrop-filter: blur(var(--glass-blur, 18px));
+    border-top: 1px solid var(--border-strong);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .os-win {
+    border-radius: 0 !important;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
