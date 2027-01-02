@@ -96,6 +96,8 @@ export function resolveDesktopRuntimePaths({
     sessionSnapshotsDir: path.join(stateDir, 'sessions'),
     homelabStorePath: path.join(stateDir, 'homelab.json'),
     assistantDir: path.join(stateDir, 'assistant'),
+    ygoCacheDir: path.join(baseDataDir, 'data', 'ygo-cache'),
+    ygoAssetsDir: path.join(baseDataDir, 'data', 'ygo-assets'),
   };
 }
 
@@ -187,6 +189,8 @@ export async function bootEmbeddedRuntime({ createWebUiRuntime, launchOptions, p
       sessionSnapshotsDir: paths.sessionSnapshotsDir,
       homelabStorePath: paths.homelabStorePath,
       assistantDir: paths.assistantDir,
+      ygoCacheDir: paths.ygoCacheDir,
+      ygoAssetsDir: paths.ygoAssetsDir,
     });
     const address = await runtime.server.start();
     return { runtime, address };

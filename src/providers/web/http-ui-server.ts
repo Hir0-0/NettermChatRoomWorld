@@ -19,6 +19,7 @@ import type { PadHubServicePort } from '../../ports/pad-port.js';
 import type { SessionSnapshotPort } from '../../ports/session-snapshot-port.js';
 import type { TelemetryProviderPort } from '../../ports/telemetry-port.js';
 import type { WifiBridgePort } from '../../ports/wifi-bridge-port.js';
+import type { YgoDatabasePort, YgoRoguelikeServicePort } from '../../ports/ygo-port.js';
 import type { AppRegistryProvider } from '../apps/app-registry.js';
 import type { CifraChainSandboxProvider } from '../crypto/cifrachain-sandbox.js';
 import type { GitHubSessionProvider } from '../github/github-session-provider.js';
@@ -44,6 +45,7 @@ import {
 import { handleSessionRoutes } from './routes/session-routes.js';
 import { handleStorageRoutes } from './routes/storage-routes.js';
 import { handleWifiRoutes } from './routes/wifi-routes.js';
+import { handleYgoRoutes } from './routes/ygo-routes.js';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -66,6 +68,7 @@ const FEATURE_ROUTERS: readonly FeatureRouteHandler[] = [
   handleSessionRoutes,
   handleHomelabRoutes,
   handleAssistantRoutes,
+  handleYgoRoutes,
   handleLabsRoutes,
   handleArcadeRoutes,
   handleBrowserRoutes,
@@ -91,6 +94,8 @@ export class HttpUiServer {
   private readonly sessionSnapshotProvider?: SessionSnapshotPort;
   private readonly homelabProvider?: HomelabPort;
   private readonly assistantService?: AssistantServicePort;
+  private readonly ygoDatabase?: YgoDatabasePort;
+  private readonly ygoRoguelikeService?: YgoRoguelikeServicePort;
   private readonly wifiBridge: WifiBridgePort;
   private readonly publicDir: string;
   private readonly host: string;
@@ -127,6 +132,8 @@ export class HttpUiServer {
     sessionSnapshotProvider?: SessionSnapshotPort;
     homelabProvider?: HomelabPort;
     assistantService?: AssistantServicePort;
+    ygoDatabase?: YgoDatabasePort;
+    ygoRoguelikeService?: YgoRoguelikeServicePort;
     wifiBridge?: WifiBridgePort;
     publicDir: string;
     host?: string;
@@ -149,6 +156,8 @@ export class HttpUiServer {
     this.sessionSnapshotProvider = deps.sessionSnapshotProvider;
     this.homelabProvider = deps.homelabProvider;
     this.assistantService = deps.assistantService;
+    this.ygoDatabase = deps.ygoDatabase;
+    this.ygoRoguelikeService = deps.ygoRoguelikeService;
     this.wifiBridge = deps.wifiBridge ?? new WifiBridgeStore();
     this.publicDir = path.resolve(deps.publicDir);
     this.host = deps.host ?? '0.0.0.0';
@@ -177,6 +186,8 @@ export class HttpUiServer {
       sessionSnapshotProvider: this.sessionSnapshotProvider,
       homelabProvider: this.homelabProvider,
       assistantService: this.assistantService,
+      ygoDatabase: this.ygoDatabase,
+      ygoRoguelikeService: this.ygoRoguelikeService,
       wifiBridge: this.wifiBridge,
       publicDir: this.publicDir,
       host: this.host,

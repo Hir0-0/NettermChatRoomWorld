@@ -182,6 +182,19 @@
     "builtin": true
   },
   {
+    "id": "ygo-roguelike",
+    "name": "DUEL DECK // YGO ROGUELIKE",
+    "shortName": "Duel Deck",
+    "icon": "🃏",
+    "kind": "native",
+    "category": "Roguelike",
+    "accent": "#F2A03D",
+    "description": "Yu-Gi-Oh! Roguelike (YGOPro2 + YGOIdle + Next Gen Duelist) com banco oficial YGOProDeck, Extra Deck, Chain LIFO, 22 relíquias, Booster Packs, 3 Atos e Duelo Livre.",
+    "defaultWidth": 1180,
+    "defaultHeight": 740,
+    "builtin": true
+  },
+  {
     "id": "cyberbrowser",
     "name": "CyberBrowser // Navegador Privado",
     "shortName": "Browser",

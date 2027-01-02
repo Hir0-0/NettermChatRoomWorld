@@ -64,6 +64,9 @@ describe('Etapa 3 — Teste de Fumaça HTTP nos Roteadores Modulares do HttpUiSe
       { route: '/api/assistant/persona', expectedStatus: 200, expectJsonOk: true },
       { route: '/api/assistant/memory', expectedStatus: 200, expectJsonOk: true },
       { route: '/api/assistant/audit', expectedStatus: 200, expectJsonOk: true },
+      { route: '/api/ygo/cards?limit=10', expectedStatus: 200, expectJsonOk: true },
+      { route: '/api/ygo/assets', expectedStatus: 200, expectJsonOk: true },
+      { route: '/api/ygo/stats', expectedStatus: 200, expectJsonOk: true },
       { route: '/rota-inexistente-smoke', expectedStatus: 404 },
     ];
 

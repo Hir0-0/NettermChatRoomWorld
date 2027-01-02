@@ -146,3 +146,22 @@ export type {
   OsStateReaderPort,
   SkillRegistryPort,
 } from './assistant-port.js';
+export type {
+  YgoBoosterOpenResult,
+  YgoCardImageOutput,
+  YgoCardSearchResult,
+  YgoDatabasePort,
+  YgoDatabaseStats,
+  YgoDuelView,
+  YgoExtendedRunState,
+  YgoPendingReward,
+  YgoProfileStats,
+  YgoPulledBoosterCard,
+  YgoRoguelikeCatalog,
+  YgoRoguelikeServicePort,
+  YgoRunHistoryEntry,
+  YgoSaveProfile,
+  YgoSaveStorePort,
+  YgoShopOfferCard,
+  YgoShopState,
+} from './ygo-port.js';

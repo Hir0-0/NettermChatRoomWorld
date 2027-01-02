@@ -1,0 +1,1048 @@
+/* ==========================================================================
+   DUEL DECK // YGO ROGUELITE — Cyberdeck Web OS Visual Layer (Etapa 4)
+   Fusão YGOPro2 + Card Duel: Next Gen Duelist + YGOIdle
+   ========================================================================== */
+
+.ygo-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  background: radial-gradient(circle at 20% 0%, rgba(5, 175, 242, 0.12), transparent 55%),
+              radial-gradient(circle at 85% 100%, rgba(242, 160, 61, 0.10), transparent 55%),
+              var(--bg, #0b0f17);
+  color: var(--fg, #e6edf3);
+  font-family: 'Inter', system-ui, sans-serif;
+  overflow: hidden;
+  position: relative;
+}
+
+.ygo-app.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+}
+
+/* ---------- Topbar & Navigation ---------- */
+.ygo-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background: rgba(10, 14, 24, 0.88);
+  border-bottom: 1px solid rgba(5, 175, 242, 0.28);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.ygo-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ygo-brand__title {
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  color: #f2a03d;
+  text-transform: uppercase;
+}
+
+.ygo-brand__sub {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: rgba(230, 237, 243, 0.65);
+  border: 1px solid rgba(242, 160, 61, 0.35);
+  padding: 1px 6px;
+  border-radius: 3px;
+}
+
+.ygo-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ygo-tab {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--fg, #e6edf3);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  padding: 5px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ygo-tab:hover {
+  border-color: #05aff2;
+  background: rgba(5, 175, 242, 0.14);
+}
+
+.ygo-tab.is-active {
+  background: rgba(242, 160, 61, 0.2);
+  border-color: #f2a03d;
+  color: #ffd08a;
+  box-shadow: 0 0 10px rgba(242, 160, 61, 0.22);
+}
+
+.ygo-topbar__tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---------- Run HUD Strip ---------- */
+.ygo-hud-strip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 12px;
+  background: rgba(6, 10, 18, 0.85);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.ygo-hud-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ygo-hud-stat strong {
+  color: #54d930;
+}
+
+.ygo-hud-stat--dp strong {
+  color: #f2a03d;
+}
+
+.ygo-hud-stat--act strong {
+  color: #05aff2;
+}
+
+.ygo-relic-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.ygo-relic-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(168, 85, 247, 0.16);
+  border: 1px solid rgba(168, 85, 247, 0.48);
+  color: #e9d5ff;
+  font-size: 10px;
+  cursor: help;
+}
+
+/* ---------- Main 2-Column Workspace (Viewport + Fixed Card Inspector) ---------- */
+.ygo-body {
+  display: grid;
+  grid-template-columns: 1fr 290px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ygo-stage {
+  position: relative;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px;
+  min-height: 0;
+}
+
+.ygo-inspector {
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid rgba(5, 175, 242, 0.25);
+  background: rgba(8, 12, 22, 0.94);
+  padding: 10px;
+  gap: 8px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.ygo-inspector__art-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 421 / 614;
+  max-height: 290px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(242, 160, 61, 0.45);
+  background: linear-gradient(145deg, #111827, #1e293b);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ygo-inspector__art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.ygo-inspector__name {
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  color: #f8fafc;
+  margin: 0;
+}
+
+.ygo-inspector__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+}
+
+.ygo-chip {
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.ygo-chip--rarity-common { border-color: #94a3b8; color: #cbd5e1; }
+.ygo-chip--rarity-rare { border-color: #38bdf8; color: #7dd3fc; }
+.ygo-chip--rarity-super { border-color: #34d399; color: #6ee7b7; }
+.ygo-chip--rarity-ultra { border-color: #fbbf24; color: #fde68a; background: rgba(251, 191, 36, 0.14); }
+.ygo-chip--rarity-secret {
+  border-color: #f472b6;
+  color: #fbcfe8;
+  background: linear-gradient(90deg, rgba(244, 114, 182, 0.22), rgba(56, 189, 248, 0.22));
+}
+
+.ygo-inspector__stats {
+  display: flex;
+  gap: 10px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.ygo-stat-buff { color: #54d930; }
+.ygo-stat-debuff { color: #f25430; }
+
+.ygo-inspector__desc {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: rgba(230, 237, 243, 0.88);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 4px;
+  padding: 8px;
+  white-space: pre-wrap;
+}
+
+.ygo-duel-log {
+  margin-top: auto;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding-top: 8px;
+}
+
+.ygo-duel-log__title {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+  color: #05aff2;
+  margin-bottom: 4px;
+}
+
+.ygo-duel-log__list {
+  max-height: 130px;
+  overflow-y: auto;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  line-height: 1.4;
+  color: rgba(230, 237, 243, 0.78);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* ---------- Buttons ---------- */
+.ygo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 4px;
+  border: 1px solid rgba(5, 175, 242, 0.45);
+  background: rgba(5, 175, 242, 0.14);
+  color: #e6edf3;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ygo-btn:hover:not(:disabled) {
+  background: rgba(5, 175, 242, 0.28);
+  transform: translateY(-1px);
+}
+
+.ygo-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ygo-btn--gold {
+  border-color: #f2a03d;
+  background: rgba(242, 160, 61, 0.2);
+  color: #ffe2b0;
+}
+
+.ygo-btn--gold:hover:not(:disabled) {
+  background: rgba(242, 160, 61, 0.35);
+}
+
+.ygo-btn--green {
+  border-color: #54d930;
+  background: rgba(84, 217, 48, 0.18);
+  color: #d7ffca;
+}
+
+.ygo-btn--danger {
+  border-color: #f25430;
+  background: rgba(242, 84, 48, 0.18);
+  color: #ffd3c8;
+}
+
+.ygo-btn--sm {
+  padding: 4px 8px;
+  font-size: 10px;
+}
+
+/* ---------- Start Menu / Starter Cards ---------- */
+.ygo-hero {
+  border: 1px solid rgba(242, 160, 61, 0.35);
+  background: linear-gradient(135deg, rgba(242, 160, 61, 0.12), rgba(5, 175, 242, 0.10));
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 14px;
+}
+
+.ygo-hero h2 {
+  margin: 0 0 6px;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 20px;
+  letter-spacing: 0.04em;
+  color: #ffd08a;
+}
+
+.ygo-hero p {
+  margin: 0;
+  font-size: 12.5px;
+  color: rgba(230, 237, 243, 0.85);
+}
+
+.ygo-starter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.ygo-panel {
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(15, 23, 42, 0.72);
+  border-radius: 6px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ygo-panel--highlight {
+  border-color: rgba(242, 160, 61, 0.55);
+  box-shadow: 0 0 18px rgba(242, 160, 61, 0.12);
+}
+
+/* ---------- 3-Act Procedural Map ---------- */
+.ygo-map-acts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.ygo-act-col {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: rgba(11, 17, 30, 0.78);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ygo-act-col.is-current {
+  border-color: rgba(5, 175, 242, 0.55);
+  box-shadow: 0 0 16px rgba(5, 175, 242, 0.14);
+}
+
+.ygo-act-col__head {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: #05aff2;
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding-bottom: 5px;
+}
+
+.ygo-map-row {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.ygo-node-btn {
+  flex: 1;
+  text-align: left;
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--fg, #e6edf3);
+  cursor: pointer;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  transition: all 0.16s ease;
+}
+
+.ygo-node-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.ygo-node-btn.is-available {
+  opacity: 1;
+  border-color: #54d930;
+  background: rgba(84, 217, 48, 0.12);
+  box-shadow: 0 0 12px rgba(84, 217, 48, 0.28);
+  animation: ygoNodePulse 2s infinite ease-in-out;
+}
+
+.ygo-node-btn.is-completed {
+  opacity: 0.6;
+  border-color: rgba(148, 163, 184, 0.35);
+  background: rgba(148, 163, 184, 0.08);
+  text-decoration: line-through;
+}
+
+.ygo-node-btn--ELITE.is-available { border-color: #f2a03d; background: rgba(242, 160, 61, 0.16); }
+.ygo-node-btn--PACK_SHOP.is-available { border-color: #a855f7; background: rgba(168, 85, 247, 0.16); }
+.ygo-node-btn--SHRINE.is-available { border-color: #10b981; background: rgba(16, 185, 129, 0.16); }
+.ygo-node-btn--BOSS.is-available { border-color: #f43f5e; background: rgba(244, 63, 94, 0.2); }
+
+@keyframes ygoNodePulse {
+  0%, 100% { box-shadow: 0 0 8px rgba(84, 217, 48, 0.22); }
+  50% { box-shadow: 0 0 16px rgba(84, 217, 48, 0.55); }
+}
+
+/* ---------- Booster Pack Ripping (YGOIdle feel) ---------- */
+.ygo-booster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 12px;
+}
+
+.ygo-pack-foil {
+  position: relative;
+  border-radius: 8px;
+  padding: 14px 12px;
+  border: 2px solid var(--pack-accent, #38bdf8);
+  background: linear-gradient(155deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.85));
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45), inset 0 0 24px rgba(255, 255, 255, 0.05);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 210px;
+  overflow: hidden;
+}
+
+.ygo-pack-foil::before {
+  content: '';
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.12) 50%, transparent 60%);
+  transform: translateX(-60%);
+  transition: transform 0.6s ease;
+  pointer-events: none;
+}
+
+.ygo-pack-foil:hover::before {
+  transform: translateX(60%);
+}
+
+.ygo-pack-stage {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(242, 160, 61, 0.45);
+  background: radial-gradient(circle at center, rgba(242, 160, 61, 0.12), rgba(7, 11, 20, 0.95));
+}
+
+.ygo-pack-stage.is-ripping {
+  animation: ygoPackRip 0.42s ease-out;
+}
+
+@keyframes ygoPackRip {
+  0% { transform: scale(0.95); filter: brightness(2.2); }
+  50% { transform: scale(1.02) rotate(-0.6deg); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+
+.ygo-pull-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(110px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.ygo-pull-card {
+  position: relative;
+  border-radius: 7px;
+  overflow: hidden;
+  cursor: pointer;
+  border: 2px solid #475569;
+  background: #0f172a;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+  display: flex;
+  flex-direction: column;
+}
+
+.ygo-pull-card:hover {
+  transform: translateY(-4px);
+}
+
+.ygo-pull-card.is-revealed.rarity-rare {
+  border-color: #38bdf8;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
+}
+
+.ygo-pull-card.is-revealed.rarity-super {
+  border-color: #34d399;
+  box-shadow: 0 0 18px rgba(52, 211, 153, 0.55);
+}
+
+.ygo-pull-card.is-revealed.rarity-ultra {
+  border-color: #fbbf24;
+  box-shadow: 0 0 22px rgba(251, 191, 36, 0.72);
+}
+
+.ygo-pull-card.is-revealed.rarity-secret {
+  border-color: #f472b6;
+  box-shadow: 0 0 26px rgba(244, 114, 182, 0.85), 0 0 12px rgba(56, 189, 248, 0.65);
+  animation: ygoSecretGlow 1.8s infinite alternate;
+}
+
+@keyframes ygoSecretGlow {
+  from { box-shadow: 0 0 18px rgba(244, 114, 182, 0.75); }
+  to { box-shadow: 0 0 28px rgba(56, 189, 248, 0.9), 0 0 16px rgba(251, 191, 36, 0.7); }
+}
+
+.ygo-pull-card__art {
+  width: 100%;
+  aspect-ratio: 421 / 614;
+  object-fit: cover;
+  display: block;
+}
+
+.ygo-pull-card__back {
+  width: 100%;
+  aspect-ratio: 421 / 614;
+  background: radial-gradient(circle at center, #78350f 0%, #451a03 60%, #1c1917 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 11px;
+  color: #fde68a;
+  letter-spacing: 0.08em;
+}
+
+.ygo-pull-card__foot {
+  padding: 5px;
+  font-size: 10px;
+  font-family: 'JetBrains Mono', monospace;
+  background: rgba(5, 8, 16, 0.92);
+  text-align: center;
+}
+
+/* ---------- Duel Arena (YGOPro2 + Next Gen Duelist) ---------- */
+.ygo-duel-arena {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 540px;
+  background-size: cover;
+  background-position: center;
+  border-radius: 8px;
+  padding: 8px;
+  position: relative;
+  border: 1px solid rgba(5, 175, 242, 0.3);
+}
+
+.ygo-duel-arena::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(7, 11, 20, 0.72);
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+.ygo-duel-arena > * {
+  position: relative;
+  z-index: 1;
+}
+
+.ygo-duelist-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(9, 14, 26, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.ygo-duelist-id {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ygo-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px solid #05aff2;
+  background: rgba(5, 175, 242, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 14px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.ygo-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ygo-lp-box {
+  min-width: 170px;
+  text-align: right;
+}
+
+.ygo-lp-value {
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: 20px;
+  color: #54d930;
+  letter-spacing: 0.04em;
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.ygo-lp-value.is-low { color: #f25430; }
+.ygo-lp-value.is-hit { transform: scale(1.12); color: #ff4d4d; }
+
+.ygo-lp-bar {
+  height: 6px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.ygo-lp-bar__fill {
+  height: 100%;
+  background: linear-gradient(90deg, #54d930, #05aff2);
+  transition: width 0.35s ease;
+}
+
+.ygo-board-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ygo-zone-row {
+  display: grid;
+  grid-template-columns: 62px repeat(5, minmax(76px, 1fr)) 62px;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.ygo-zone-slot {
+  position: relative;
+  min-height: 92px;
+  border-radius: 5px;
+  border: 1px dashed rgba(5, 175, 242, 0.28);
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ygo-zone-slot--st {
+  min-height: 70px;
+  border-color: rgba(168, 85, 247, 0.3);
+}
+
+.ygo-zone-slot--pile {
+  min-height: 70px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  text-align: center;
+  color: rgba(230, 237, 243, 0.7);
+  border-style: solid;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.ygo-zone-slot.is-valid-target {
+  border-style: solid;
+  border-color: #f25430;
+  box-shadow: 0 0 14px rgba(242, 84, 48, 0.65);
+}
+
+.ygo-zone-slot.is-selected {
+  border-style: solid;
+  border-color: #f2a03d;
+  box-shadow: 0 0 14px rgba(242, 160, 61, 0.7);
+}
+
+.ygo-zone-slot.is-flash {
+  animation: ygoSummonFlash 0.55s ease-out;
+}
+
+@keyframes ygoSummonFlash {
+  0% { box-shadow: 0 0 28px #ffd08a, inset 0 0 24px #ffd08a; transform: scale(1.06); }
+  100% { box-shadow: none; transform: scale(1); }
+}
+
+.ygo-field-card {
+  position: relative;
+  width: 60px;
+  height: 82px;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: #111827;
+  transition: transform 0.2s ease;
+}
+
+.ygo-field-card.is-defense {
+  transform: rotate(90deg) scale(0.86);
+}
+
+.ygo-field-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ygo-field-card__stats {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: rgba(5, 8, 16, 0.88);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 700;
+  text-align: center;
+  padding: 1px 2px;
+  color: #f8fafc;
+}
+
+.ygo-field-card__badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  background: rgba(5, 175, 242, 0.9);
+  color: #020617;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8px;
+  font-weight: 700;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+/* ---------- Center Phase Strip & Chain Indicator ---------- */
+.ygo-phase-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(5, 10, 22, 0.92);
+  border: 1px solid rgba(242, 160, 61, 0.35);
+  flex-wrap: wrap;
+}
+
+.ygo-phases {
+  display: flex;
+  gap: 4px;
+}
+
+.ygo-phase-pill {
+  padding: 3px 7px;
+  border-radius: 3px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(230, 237, 243, 0.5);
+  border: 1px solid transparent;
+}
+
+.ygo-phase-pill.is-now {
+  color: #ffe2b0;
+  border-color: #f2a03d;
+  background: rgba(242, 160, 61, 0.25);
+  font-weight: 700;
+}
+
+.ygo-chain-banner {
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid #f43f5e;
+  background: linear-gradient(90deg, rgba(244, 63, 94, 0.24), rgba(168, 85, 247, 0.22));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  animation: ygoNodePulse 1.3s infinite;
+}
+
+.ygo-action-dock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(5, 175, 242, 0.35);
+}
+
+/* ---------- Player Hand ---------- */
+.ygo-hand {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 4px 2px;
+  overflow-x: auto;
+  min-height: 112px;
+}
+
+.ygo-hand-card {
+  position: relative;
+  width: 72px;
+  height: 104px;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  background: #0f172a;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.ygo-hand-card:hover {
+  transform: translateY(-10px) scale(1.04);
+  border-color: #05aff2;
+  z-index: 4;
+}
+
+.ygo-hand-card.is-selected {
+  transform: translateY(-14px) scale(1.06);
+  border-color: #f2a03d;
+  box-shadow: 0 0 16px rgba(242, 160, 61, 0.7);
+  z-index: 5;
+}
+
+.ygo-hand-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ygo-hand-card__tag {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: rgba(5, 8, 16, 0.86);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8.5px;
+  padding: 2px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Attack Arrow Overlay ---------- */
+.ygo-attack-banner {
+  position: absolute;
+  top: 46%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 25;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 2px solid #f25430;
+  background: rgba(15, 10, 20, 0.94);
+  color: #ffd08a;
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  box-shadow: 0 0 28px rgba(242, 84, 48, 0.7);
+  pointer-events: none;
+  animation: ygoAttackFly 0.85s ease-out forwards;
+}
+
+@keyframes ygoAttackFly {
+  0% { opacity: 0; transform: translate(-50%, -25%) scale(0.85); }
+  25% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); }
+  80% { opacity: 1; transform: translate(-50%, -54%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -68%) scale(0.95); }
+}
+
+/* ---------- Deckbuilder & Search Grid ---------- */
+.ygo-deck-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.ygo-card-thumb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 6px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.ygo-thumb {
+  position: relative;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #0f172a;
+  cursor: pointer;
+  aspect-ratio: 421 / 614;
+}
+
+.ygo-thumb:hover {
+  border-color: #05aff2;
+  transform: scale(1.03);
+}
+
+.ygo-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ygo-thumb__count {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  background: rgba(242, 160, 61, 0.92);
+  color: #020617;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.ygo-search-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.ygo-input,
+.ygo-select {
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #e6edf3;
+  border-radius: 4px;
+  padding: 5px 8px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+}
+
+.ygo-input {
+  flex: 1;
+  min-width: 140px;
+}
+
+@media (max-width: 980px) {
+  .ygo-body {
+    grid-template-columns: 1fr;
+  }
+  .ygo-inspector {
+    border-left: none;
+    border-top: 1px solid rgba(5, 175, 242, 0.25);
+    max-height: 240px;
+  }
+  .ygo-map-acts,
+  .ygo-deck-layout {
+    grid-template-columns: 1fr;
+  }
+  .ygo-pull-row {
+    grid-template-columns: repeat(auto-fill, minmax(95px, 1fr));
+  }
+}

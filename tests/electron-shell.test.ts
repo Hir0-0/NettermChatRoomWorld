@@ -65,6 +65,12 @@ describe('Etapa 4 — Shell Instalável Electron (REA Embedded Runtime, LAN/Wi-F
     expect(pkgPaths.assistantDir).toBe(
       path.join('/home/user/.config/adao', '.netterm-chat', 'assistant'),
     );
+    expect(pkgPaths.ygoCacheDir).toBe(
+      path.join('/home/user/.config/adao', 'data', 'ygo-cache'),
+    );
+    expect(pkgPaths.ygoAssetsDir).toBe(
+      path.join('/home/user/.config/adao', 'data', 'ygo-assets'),
+    );
   });
 
   it('aplica políticas seguras de BrowserWindow, popups externos e menu da bandeja (Tray)', () => {

@@ -165,6 +165,7 @@ export function validateAppUrl(rawUrl: string): Result<string, DomainError> {
 /** Apps recreativos ocultados automaticamente no perfil webos-business (mesmo binário). */
 const BUSINESS_HIDDEN_APP_IDS = new Set([
   'arcade-hub',
+  'ygo-roguelike',
   'cyberbomb',
   'the-well',
   'beats-studio',

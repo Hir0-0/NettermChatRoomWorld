@@ -10,6 +10,7 @@ import { BombermanService } from '../application/bomberman-service.js';
 import { PadHubService } from '../application/pad-hub-service.js';
 import { ArcadeGamesService } from '../application/arcade/arcade-games-service.js';
 import { AssistantService } from '../application/assistant-service.js';
+import { YgoRoguelikeService } from '../application/ygo/ygo-roguelike-service.js';
 import type { AssistantConfig } from '../domain/assistant-types.js';
 import type { LocalIdentityKeys, WebOsProfile } from '../domain/types.js';
 import type {
@@ -23,6 +24,9 @@ import type {
   RemoteBrowserPort,
   SessionSnapshotPort,
   TerminalOutputPort,
+  YgoDatabasePort,
+  YgoRoguelikeServicePort,
+  YgoSaveStorePort,
 } from '../ports/index.js';
 import { JimpAsciiConverter } from '../providers/ascii/jimp-ascii-converter.js';
 import { CifraChainCryptoProvider } from '../providers/crypto/cifrachain-crypto.js';
@@ -51,6 +55,8 @@ import { LocalSessionSnapshotProvider } from '../providers/session/session-snaps
 import { TelemetryProvider } from '../providers/telemetry/telemetry-provider.js';
 import { OpenMeteoProvider } from '../providers/weather/open-meteo-provider.js';
 import { HttpUiServer } from '../providers/web/http-ui-server.js';
+import { LocalYgoSaveStore } from '../providers/ygo/ygo-save-store.js';
+import { YgoProDeckProvider } from '../providers/ygo/ygoprodeck-provider.js';
 
 export async function resolveOrCreateIdentity(
   cryptoProvider: CifraChainCryptoProvider,
@@ -153,6 +159,12 @@ export async function createWebUiRuntime(options: {
   assistantConfig?: Partial<AssistantConfig>;
   assistantLlm?: LlmInferencePort;
   assistantService?: AssistantServicePort;
+  ygoCacheDir?: string;
+  ygoAssetsDir?: string;
+  ygoSavesDir?: string;
+  ygoDatabase?: YgoDatabasePort;
+  ygoSaveStore?: YgoSaveStorePort;
+  ygoRoguelikeService?: YgoRoguelikeServicePort;
   publicDir?: string;
 }): Promise<{
   readonly profile: WebOsProfile;
@@ -174,6 +186,9 @@ export async function createWebUiRuntime(options: {
   readonly sessionSnapshotProvider: SessionSnapshotPort;
   readonly homelabProvider: HomelabPort;
   readonly assistantService: AssistantServicePort;
+  readonly ygoDatabase: YgoDatabasePort;
+  readonly ygoSaveStore: YgoSaveStorePort;
+  readonly ygoRoguelikeService: YgoRoguelikeServicePort;
 }> {
   const profile: WebOsProfile = options.profile === 'business' ? 'business' : 'personal';
   const crypto = new CifraChainCryptoProvider();
@@ -270,6 +285,24 @@ export async function createWebUiRuntime(options: {
       audit: new JsonlAssistantAuditLogger(resolvedAssistantDir),
     });
 
+  const ygoDatabase =
+    options.ygoDatabase ??
+    new YgoProDeckProvider({
+      cacheDir: options.ygoCacheDir ?? path.join(process.cwd(), 'data', 'ygo-cache'),
+      assetsDir: options.ygoAssetsDir ?? path.join(process.cwd(), 'data', 'ygo-assets'),
+    });
+  const ygoSaveStore =
+    options.ygoSaveStore ??
+    new LocalYgoSaveStore({
+      savesDir: options.ygoSavesDir ?? path.join(process.cwd(), 'data', 'ygo-saves'),
+    });
+  const ygoRoguelikeService =
+    options.ygoRoguelikeService ??
+    new YgoRoguelikeService({
+      database: ygoDatabase,
+      saveStore: ygoSaveStore,
+    });
+
   const sessionSnapshotProvider =
     options.sessionSnapshotProvider ??
     new LocalSessionSnapshotProvider({
@@ -301,6 +334,8 @@ export async function createWebUiRuntime(options: {
     sessionSnapshotProvider,
     homelabProvider,
     assistantService,
+    ygoDatabase,
+    ygoRoguelikeService,
     publicDir: resolvedPublicDir,
     host: options.uiHost ?? '0.0.0.0',
     port: options.uiPort ?? 3000,
@@ -326,5 +361,8 @@ export async function createWebUiRuntime(options: {
     sessionSnapshotProvider,
     homelabProvider,
     assistantService,
+    ygoDatabase,
+    ygoSaveStore,
+    ygoRoguelikeService,
   };
 }

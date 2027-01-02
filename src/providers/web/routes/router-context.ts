@@ -16,6 +16,7 @@ import type { PadHubServicePort } from '../../../ports/pad-port.js';
 import type { SessionSnapshotPort } from '../../../ports/session-snapshot-port.js';
 import type { TelemetryProviderPort } from '../../../ports/telemetry-port.js';
 import type { WifiBridgePort } from '../../../ports/wifi-bridge-port.js';
+import type { YgoDatabasePort, YgoRoguelikeServicePort } from '../../../ports/ygo-port.js';
 import type { AppRegistryProvider } from '../../apps/app-registry.js';
 import type { CifraChainSandboxProvider } from '../../crypto/cifrachain-sandbox.js';
 import type { GitHubSessionProvider } from '../../github/github-session-provider.js';
@@ -52,6 +53,8 @@ export interface HttpRouterContext {
   readonly sessionSnapshotProvider?: SessionSnapshotPort;
   readonly homelabProvider?: HomelabPort;
   readonly assistantService?: AssistantServicePort;
+  readonly ygoDatabase?: YgoDatabasePort;
+  readonly ygoRoguelikeService?: YgoRoguelikeServicePort;
   readonly wifiBridge: WifiBridgePort;
   readonly publicDir: string;
   readonly host: string;
