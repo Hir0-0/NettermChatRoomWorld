@@ -2,7 +2,7 @@ node_modules/
 dist/
 release/
 downloads/
-data/
+/data/
 .netterm-chat/
 *.log
 .DS_Store
