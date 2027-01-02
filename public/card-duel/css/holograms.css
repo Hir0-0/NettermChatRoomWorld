@@ -1,0 +1,494 @@
+/* ==========================================================================
+   Card Duel! Next Gen Duelist — Etapa 2: UI 2.5D + Hologramas + Juice VFX
+   ========================================================================== */
+
+:root {
+  --fx-speed: 1;
+}
+
+body.speed-2x {
+  --fx-speed: 0.5;
+}
+
+/* ================= PALCO COM DUELISTAS HOLOGRÁFICOS LATERAIS ================= */
+.cd-stage-25d {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr) 118px;
+  gap: 10px;
+  align-items: center;
+  position: relative;
+}
+
+.cd-arena--fx {
+  max-width: 1040px;
+  position: relative;
+}
+
+/* Screen Shake em dano médio/alto */
+.cd-arena--fx.is-shake-light {
+  animation: cdShakeLight calc(0.28s * var(--fx-speed)) ease-out;
+}
+
+.cd-arena--fx.is-shake-heavy {
+  animation: cdShakeHeavy calc(0.45s * var(--fx-speed)) ease-out;
+}
+
+@keyframes cdShakeLight {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(-4px, 2px, 0); }
+  50% { transform: translate3d(4px, -2px, 0); }
+  75% { transform: translate3d(-2px, 1px, 0); }
+}
+
+@keyframes cdShakeHeavy {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  15% { transform: translate3d(-9px, 4px, 0); }
+  30% { transform: translate3d(9px, -5px, 0); }
+  45% { transform: translate3d(-7px, -3px, 0); }
+  65% { transform: translate3d(6px, 4px, 0); }
+  85% { transform: translate3d(-3px, -1px, 0); }
+}
+
+/* ================= PERSONAGENS HOLOGRÁFICOS LATERAIS ================= */
+.cd-holo-duelist {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+  padding: 8px 4px;
+  user-select: none;
+}
+
+.cd-holo-duelist__pod {
+  position: relative;
+  width: 104px;
+  height: 156px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: visible;
+}
+
+.cd-holo-duelist__beam {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 82px;
+  height: 132px;
+  background: linear-gradient(to top, var(--duelist-glow, rgba(56, 189, 248, 0.28)), transparent 90%);
+  clip-path: polygon(22% 100%, 78% 100%, 100% 0%, 0% 0%);
+  pointer-events: none;
+  opacity: 0.72;
+}
+
+.cd-holo-duelist__figure {
+  position: relative;
+  z-index: 2;
+  width: 96px;
+  height: 136px;
+  filter: drop-shadow(0 0 12px var(--duelist-color, #38bdf8));
+  animation: holoDuelistFloat 3.4s ease-in-out infinite;
+}
+
+.cd-holo-duelist__figure::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.08) 0px,
+    rgba(255, 255, 255, 0.08) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+.cd-holo-duelist__base {
+  position: absolute;
+  bottom: 0;
+  width: 78px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, var(--duelist-color, #38bdf8) 0%, rgba(15, 23, 42, 0.9) 72%);
+  box-shadow: 0 0 16px var(--duelist-color, #38bdf8);
+  opacity: 0.88;
+}
+
+.cd-holo-duelist__label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  text-align: center;
+  color: var(--text-secondary);
+  max-width: 112px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Reações do Duelista Holográfico */
+.cd-holo-duelist.react-hit .cd-holo-duelist__figure {
+  animation: holoGlitchHit calc(0.45s * var(--fx-speed)) steps(2, end);
+  filter: drop-shadow(-3px 0 0 #ef4444) drop-shadow(3px 0 0 #38bdf8) brightness(1.4);
+}
+
+.cd-holo-duelist.react-boss .cd-holo-duelist__figure {
+  animation: holoBossSurge calc(0.65s * var(--fx-speed)) ease-out;
+  filter: drop-shadow(0 0 22px #fbbf24) brightness(1.35);
+}
+
+.cd-holo-duelist.react-heal .cd-holo-duelist__figure {
+  filter: drop-shadow(0 0 18px #22c55e) brightness(1.25);
+}
+
+@keyframes holoDuelistFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes holoGlitchHit {
+  0% { transform: translate(0, 0) skewX(0deg); }
+  20% { transform: translate(-7px, 2px) skewX(-8deg); opacity: 0.65; }
+  45% { transform: translate(7px, -2px) skewX(8deg); opacity: 0.9; }
+  70% { transform: translate(-4px, 1px) skewX(-4deg); opacity: 0.7; }
+  100% { transform: translate(0, 0) skewX(0deg); opacity: 1; }
+}
+
+@keyframes holoBossSurge {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.1) translateY(-8px); }
+  100% { transform: scale(1); }
+}
+
+/* ================= TABULEIRO EM PERSPECTIVA 2.5D ================= */
+.cd-board-perspective {
+  perspective: 1120px;
+  perspective-origin: 50% 42%;
+  padding: 26px 6px 14px;
+  position: relative;
+}
+
+.cd-board-perspective .cd-board {
+  transform: rotateX(27deg);
+  transform-style: preserve-3d;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+  box-shadow:
+    0 24px 48px rgba(0, 0, 0, 0.52),
+    0 2px 0 rgba(255, 255, 255, 0.08) inset,
+    0 -14px 36px var(--accent-soft) inset;
+  background:
+    radial-gradient(ellipse at 50% 50%, var(--accent-soft) 0%, transparent 66%),
+    linear-gradient(180deg, rgba(16, 23, 36, 0.96), rgba(11, 16, 26, 0.98));
+  overflow: visible;
+}
+
+/* Modo 2D plano opcional via toggle */
+body.view-2d .cd-board-perspective {
+  padding: 6px 0;
+}
+
+body.view-2d .cd-board-perspective .cd-board {
+  transform: none;
+}
+
+.cd-board-perspective .cd-row,
+.cd-board-perspective .cd-slot {
+  transform-style: preserve-3d;
+  overflow: visible;
+}
+
+.cd-board-perspective .cd-slot {
+  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.45);
+}
+
+.cd-board-perspective .cd-slot.has-holo {
+  border-style: solid;
+  border-color: var(--holo-color, var(--accent));
+}
+
+/* ================= PROJEÇÃO HOLOGRÁFICA DOS MONSTROS ================= */
+.cd-monster-holo {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  width: 96px;
+  height: 108px;
+  transform: translateX(-50%) rotateX(-27deg) translateZ(34px);
+  transform-origin: center bottom;
+  pointer-events: none;
+  z-index: 14;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+body.view-2d .cd-monster-holo {
+  transform: translateX(-50%) translateY(-10px);
+  bottom: 16px;
+  width: 82px;
+  height: 92px;
+}
+
+.cd-monster-holo__beam {
+  position: absolute;
+  bottom: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 78px;
+  height: 76px;
+  background: linear-gradient(to top, var(--holo-glow, rgba(56, 189, 248, 0.4)), transparent 92%);
+  clip-path: polygon(20% 100%, 80% 100%, 100% 0%, 0% 0%);
+  opacity: 0.78;
+}
+
+.cd-monster-holo__ring {
+  position: absolute;
+  bottom: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 66px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid var(--holo-color, #38bdf8);
+  box-shadow: 0 0 12px var(--holo-color, #38bdf8);
+  opacity: 0.85;
+}
+
+.cd-monster-holo__sprite-wrap {
+  position: relative;
+  width: 86px;
+  height: 86px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1.5px solid var(--holo-color, #38bdf8);
+  box-shadow:
+    0 0 18px var(--holo-glow, rgba(56, 189, 248, 0.45)),
+    inset 0 0 14px var(--holo-glow, rgba(56, 189, 248, 0.35));
+  background: rgba(8, 13, 24, 0.6);
+  animation: holoMonsterFloat 2.8s ease-in-out infinite;
+}
+
+.cd-monster-holo.is-defense .cd-monster-holo__sprite-wrap {
+  filter: saturate(0.75) brightness(0.92);
+  transform: scale(0.9);
+  border-style: dashed;
+}
+
+.cd-monster-holo__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  opacity: 0.94;
+}
+
+/* Scanlines sutis sobre a projeção holográfica */
+.cd-monster-holo__scanlines {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.11) 0px,
+    rgba(255, 255, 255, 0.11) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+.cd-monster-holo__plate {
+  position: relative;
+  margin-top: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(7, 11, 20, 0.92);
+  border: 1px solid var(--holo-color, #38bdf8);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+
+/* Materialização de Invocação */
+.cd-monster-holo.is-summoning .cd-monster-holo__sprite-wrap {
+  animation:
+    holoSummonBeam calc(0.48s * var(--fx-speed)) cubic-bezier(0.22, 1, 0.36, 1),
+    holoMonsterFloat 2.8s ease-in-out calc(0.48s * var(--fx-speed)) infinite;
+}
+
+/* Dash de Ataque */
+.cd-monster-holo.is-dash-up {
+  animation: holoDashUp calc(0.42s * var(--fx-speed)) cubic-bezier(0.2, 0.9, 0.3, 1);
+  z-index: 30;
+}
+
+.cd-monster-holo.is-dash-down {
+  animation: holoDashDown calc(0.42s * var(--fx-speed)) cubic-bezier(0.2, 0.9, 0.3, 1);
+  z-index: 30;
+}
+
+@keyframes holoMonsterFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes holoSummonBeam {
+  0% {
+    opacity: 0;
+    transform: scaleY(0.15) scaleX(1.3) translateY(28px);
+    filter: brightness(2.6);
+  }
+  55% {
+    opacity: 1;
+    transform: scaleY(1.08) scaleX(0.95) translateY(-6px);
+    filter: brightness(1.5);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: brightness(1);
+  }
+}
+
+@keyframes holoDashUp {
+  0% { transform: translateX(-50%) rotateX(-27deg) translateZ(34px) translateY(0); }
+  42% { transform: translateX(-50%) rotateX(-27deg) translateZ(56px) translateY(-76px) scale(1.12); }
+  100% { transform: translateX(-50%) rotateX(-27deg) translateZ(34px) translateY(0); }
+}
+
+@keyframes holoDashDown {
+  0% { transform: translateX(-50%) rotateX(-27deg) translateZ(34px) translateY(0); }
+  42% { transform: translateX(-50%) rotateX(-27deg) translateZ(56px) translateY(76px) scale(1.12); }
+  100% { transform: translateX(-50%) rotateX(-27deg) translateZ(34px) translateY(0); }
+}
+
+/* ================= DISSOLUÇÃO EM PARTÍCULAS / GLITCH ================= */
+.cd-dissolve-burst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 35;
+  overflow: visible;
+}
+
+.cd-dissolve-ghost {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  width: 82px;
+  height: 82px;
+  transform: translateX(-50%);
+  border-radius: 8px;
+  background-size: cover;
+  background-position: center;
+  border: 1.5px solid var(--holo-color, #ef4444);
+  animation: holoDissolveGlitch calc(0.55s * var(--fx-speed)) ease-out forwards;
+}
+
+.cd-dissolve-shard {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--holo-color, #38bdf8);
+  box-shadow: 0 0 8px var(--holo-color, #38bdf8);
+  animation: holoShardFly calc(0.58s * var(--fx-speed)) ease-out forwards;
+}
+
+@keyframes holoDissolveGlitch {
+  0% {
+    opacity: 0.95;
+    transform: translateX(-50%) scale(1);
+    filter: brightness(2) contrast(1.6);
+  }
+  35% {
+    opacity: 0.8;
+    transform: translateX(-44%) skewX(14deg) scale(1.06);
+    filter: hue-rotate(45deg) brightness(2.2);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-56%) skewX(-18deg) translateY(-28px) scale(0.45);
+    filter: blur(4px);
+  }
+}
+
+@keyframes holoShardFly {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx, 24px), var(--dy, -36px)) rotate(140deg) scale(0.2);
+  }
+}
+
+/* ================= NÚMEROS DE DANO / CURA FLUTUANTES & BANNER TRAP ================= */
+.cd-float-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  overflow: visible;
+}
+
+.cd-float-num {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: -0.02em;
+  text-shadow: 0 3px 14px rgba(0, 0, 0, 0.85);
+  animation: cdFloatDamage calc(0.95s * var(--fx-speed)) ease-out forwards;
+}
+
+.cd-float-num--enemy { top: 14%; }
+.cd-float-num--player { bottom: 18%; }
+.cd-float-num--damage { color: #ff5c5c; }
+.cd-float-num--heal { color: #4ade80; }
+.cd-float-num--trap {
+  top: 44%;
+  font-size: 18px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1.5px solid #f59e0b;
+  color: #fde68a;
+}
+
+@keyframes cdFloatDamage {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.72);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.12);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -44px) scale(0.96);
+  }
+}
+
+/* ================= RESPONSIVIDADE 2.5D ================= */
+@media (max-width: 1120px) {
+  .cd-stage-25d {
+    grid-template-columns: 1fr;
+  }
+  .cd-holo-duelist {
+    display: none;
+  }
+}

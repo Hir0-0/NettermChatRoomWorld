@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Card Duel! Next Gen Duelist — PokéRogue Edition</title>
+  <meta name="description" content="Jogo de duelos de cartas roguelite 3x3 no navegador com integração YGOPRODeck API v7, biomas de 10 ondas, LP persistente e sistema de recompensas estilo PokéRogue." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" />
+  <link rel="stylesheet" href="./css/style.css" />
+  <link rel="stylesheet" href="./css/holograms.css" />
+</head>
+<body class="biome-domino">
+  <div class="cd-shell" id="app-root">
+    <!-- Topbar fixa -->
+    <header class="cd-topbar">
+      <div class="cd-brand">
+        <span class="cd-brand__mark" aria-hidden="true">CD</span>
+        <div>
+          <h1 class="cd-brand__title">Card Duel! Next Gen Duelist</h1>
+          <span class="cd-brand__sub" id="api-status-label">Conectando YGOPRODeck API v7...</span>
+        </div>
+      </div>
+
+      <div class="cd-topbar__controls">
+        <button type="button" class="cd-btn cd-btn--ghost" id="btn-card-studio" title="Abrir Card Studio (criar cartas customizadas)">🎨 Card Studio</button>
+        <button type="button" class="cd-btn cd-btn--ghost" id="btn-sync-api" title="Sincronizar mais cartas da YGOPRODeck API v7">↻ Sincronizar API</button>
+        <button type="button" class="cd-btn cd-btn--ghost" id="btn-view-toggle" title="Alternar tabuleiro 2.5D / 2D">Vista: 2.5D</button>
+        <button type="button" class="cd-btn cd-btn--ghost" id="btn-speed-toggle" title="Alternar velocidade 1x / 2x">Velocidade: 1x</button>
+        <button type="button" class="cd-btn cd-btn--ghost" id="btn-view-deck" hidden>Meu Deck (16)</button>
+        <button type="button" class="cd-btn cd-btn--ghost" id="btn-home" hidden>Menu</button>
+      </div>
+    </header>
+
+    <!-- Faixa de progresso da Run (visível durante a Run) -->
+    <section class="cd-runbar" id="run-bar" hidden aria-label="Status da Run">
+      <div class="cd-runbar__item">
+        <span class="cd-label">BIOMA</span>
+        <strong id="hud-biome">Domino City</strong>
+      </div>
+      <div class="cd-runbar__item">
+        <span class="cd-label">ONDA</span>
+        <strong id="hud-wave">1 / 10</strong>
+      </div>
+      <div class="cd-runbar__item">
+        <span class="cd-label">LP PERSISTENTE</span>
+        <strong id="hud-lp">4000 / 4000</strong>
+      </div>
+      <div class="cd-runbar__item">
+        <span class="cd-label">MOEDAS</span>
+        <strong id="hud-coins">100</strong>
+      </div>
+      <div class="cd-runbar__relics" id="hud-relics"></div>
+    </section>
+
+    <!-- Workspace principal: Arena/Menu à esquerda + Painel Lateral Fixo de Inspeção -->
+    <div class="cd-workspace">
+      <main class="cd-main" id="main-stage"></main>
+
+      <aside class="cd-inspector" id="card-inspector" aria-label="Inspeção de carta">
+        <div class="cd-inspector__empty">
+          <p>Passe o mouse ou clique em qualquer carta para ver detalhes completos, ATK/DEF, atributo e efeito.</p>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Modal de Recompensa Pós-Duelo / Deck -->
+  <div class="cd-modal-backdrop" id="modal-overlay" hidden role="dialog" aria-modal="true">
+    <div class="cd-modal" id="modal-content"></div>
+  </div>
+
+  <!-- Notificações rápidas -->
+  <div class="cd-toasts" id="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
